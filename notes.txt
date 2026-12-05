@@ -1,3 +1,15 @@
 php artisan telegram:webhook set --url=https://likeable-angelena-meddlingly.ngrok-free.dev/telegram/webhook
 php artisan schedule:work
 php artisan queue:work
+
+I’d prioritize these features for StudyDesk:
+
+1. Make-up sessions — reschedule missed study sessions to another day while keeping the original absence in your history.
+2. Send a test Telegram message — a button in Telegram settings to confirm delivery immediately.
+3. Weekly report on demand — preview or send your progress so far without waiting for the scheduled report.
+4. Tasks and chapter tracking — add chapters, assignments, and deadlines so the AI can suggest exactly what to study.
+5. Exam countdown and study plans — set exam dates and distribute remaining work across available days.
+6. Study timer — record focused minutes per subject alongside attendance.
+7. Progress insights — show subjects falling behind, missed sessions, and weekly improvements.
+
+Start with make-up sessions. It fits your workflow: marking Absent preserves an accurate history, while completing a linked recovery session advances your study target
