@@ -16,6 +16,8 @@ class DashboardWeeklyConsistency extends ChartWidget
 
     protected ?string $heading = 'Attendance consistency';
 
+    protected ?string $maxHeight = '250px';
+
     protected ?string $pollingInterval = '15s';
 
     public function hydrate(): void
