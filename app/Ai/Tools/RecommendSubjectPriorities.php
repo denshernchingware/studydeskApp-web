@@ -92,8 +92,7 @@ class RecommendSubjectPriorities implements Tool
 
             for ($date = $scheduleStart; $date->lte($scheduleEnd); $date = $date->addDay()) {
                 $slot = $upcomingSlots->first(fn (TimetableSlot $candidate): bool => (int) $candidate->subject_id === (int) $subject->getKey()
-                    && (int) $candidate->weekday === $date->dayOfWeek
-                    && $candidate->effective_from->lte($date));
+                    && $candidate->occursOn($date));
 
                 if ($slot instanceof TimetableSlot) {
                     $candidateSession = CarbonImmutable::parse($date->toDateString().' '.$slot->start_time, $timezone);

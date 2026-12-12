@@ -59,8 +59,7 @@ class GetStudySchedule implements Tool
 
         for ($date = $startDate; $date->lte($endDate); $date = $date->addDay()) {
             foreach ($slots as $slot) {
-                if ((int) $slot->weekday !== $date->dayOfWeek
-                    || $slot->effective_from->gt($date)
+                if (! $slot->occursOn($date)
                     || $slot->subject === null) {
                     continue;
                 }

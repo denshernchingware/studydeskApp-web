@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\TimetableSlotFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'subject_id', 'weekday', 'start_time', 'end_time', 'label', 'effective_from'])]
+#[Fillable(['user_id', 'subject_id', 'weekday', 'start_time', 'end_time', 'label', 'effective_from', 'effective_until'])]
 class TimetableSlot extends Model
 {
     public const WEEKDAYS = [
@@ -51,6 +53,36 @@ class TimetableSlot extends Model
         return $this->hasMany(AttendanceRecord::class);
     }
 
+    /** Filter to slots that occur on the given calendar date. */
+    public function scopeScheduledOn(Builder $query, CarbonInterface $date): Builder
+    {
+        return $query
+            ->where('timetable_slots.weekday', $date->dayOfWeek)
+            ->whereDate('timetable_slots.effective_from', '<=', $date->toDateString())
+            ->where(function (Builder $query) use ($date): void {
+                $query->whereNull('timetable_slots.effective_until')
+                    ->orWhereDate('timetable_slots.effective_until', '>=', $date->toDateString());
+            });
+    }
+
+    public function scopeScheduledDuringWeek(Builder $query, CarbonInterface $weekStart, CarbonInterface $weekEnd): Builder
+    {
+        return $query->where(function (Builder $query) use ($weekStart, $weekEnd): void {
+            for ($date = $weekStart->copy(); $date->lte($weekEnd); $date = $date->copy()->addDay()) {
+                $query->orWhere(fn (Builder $day): Builder => $day->scheduledOn($date));
+            }
+        });
+    }
+
+    public function occursOn(CarbonInterface $date): bool
+    {
+        $day = $date->toDateString();
+
+        return $this->weekday === $date->dayOfWeek
+            && $this->effective_from->toDateString() <= $day
+            && ($this->effective_until === null || $this->effective_until->toDateString() >= $day);
+    }
+
     /**
      * Get the weekday label for this slot.
      */
@@ -69,6 +101,7 @@ class TimetableSlot extends Model
         return [
             'weekday' => 'integer',
             'effective_from' => 'date',
+            'effective_until' => 'date',
         ];
     }
 }

@@ -5,6 +5,8 @@ namespace App\Filament\Resources\TimetableSlots\Schemas;
 use App\Models\Subject;
 use App\Models\TimetableSlot;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -55,7 +57,8 @@ class TimetableSlotForm
                 TextInput::make('label')
                     ->maxLength(60),
                 DatePicker::make('effective_from')
-                    ->label('Effective from')
+                    ->label(fn (?TimetableSlot $record): string => $record === null ? 'Week of' : 'Effective from')
+                    ->helperText(fn (?TimetableSlot $record): ?string => $record === null ? 'Choose any date in the Monday–Sunday week for this class.' : null)
                     ->required()
                     ->default(function (?TimetableSlot $record): ?string {
                         if ($record instanceof TimetableSlot) {
@@ -68,11 +71,16 @@ class TimetableSlotForm
                             return null;
                         }
 
-                        return $user->semesters()
-                            ->whereKey($user->active_semester_id)
-                            ->value('starts_on');
+                        $semester = $user->semesters()->whereKey($user->active_semester_id)->first();
+
+                        return $semester === null ? null : CarbonImmutable::today(config('app.timezone'))
+                            ->max($semester->starts_on)->startOfWeek(CarbonInterface::MONDAY)->toDateString();
                     })
                     ->disabled(fn (?TimetableSlot $record): bool => $record instanceof TimetableSlot),
+                DatePicker::make('effective_until')
+                    ->label('Effective through')
+                    ->helperText('Set the last date the old slot can appear. Existing attendance must stay within the dates.')
+                    ->visible(fn (?TimetableSlot $record): bool => $record instanceof TimetableSlot),
             ]);
     }
 }

@@ -112,7 +112,7 @@ class SaveAttendanceRecord
                 ]);
             }
 
-            if ($date->lt($slot->effective_from->startOfDay()) || (int) $slot->weekday !== $date->dayOfWeek) {
+            if (! $slot->occursOn($date)) {
                 throw ValidationException::withMessages([
                     'selectedDate' => 'This slot is not scheduled on the selected date.',
                 ]);

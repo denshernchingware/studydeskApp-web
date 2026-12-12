@@ -44,7 +44,7 @@ class TimetableSlotPolicy
      */
     public function delete(User $user, TimetableSlot $timetableSlot): bool
     {
-        return $timetableSlot->user()->is($user);
+        return $timetableSlot->user()->is($user) && ! $timetableSlot->attendanceRecords()->exists();
     }
 
     /**

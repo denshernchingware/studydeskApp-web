@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Models\TimetableSlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Filament\Facades\Filament;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -56,6 +57,19 @@ class TimetableSlotStats extends StatsOverviewWidget
                 ->where('user_id', $user->getKey())
                 ->where('semester_id', $semester->getKey()));
 
+        $weekDate = data_get($this->tableFilters, 'week.date');
+        $weekStart = (filled($weekDate) ? CarbonImmutable::parse($weekDate) : CarbonImmutable::today(config('app.timezone')))
+            ->startOfWeek(CarbonInterface::MONDAY);
+        $weekEnd = $weekStart->addDays(6);
+        $start = $weekStart->max(CarbonImmutable::parse($semester->starts_on->toDateString()));
+        $end = $weekEnd->min(CarbonImmutable::parse($semester->ends_on->toDateString()));
+        if ($start->gt($end)) {
+            return $this->emptyStats();
+        }
+
+        $slots->scheduledDuringWeek($start, $end);
+        $weekLabel = $weekStart->format('M j').' – '.$weekEnd->format('M j');
+
         $slotCount = (clone $slots)->count();
         $subjectCount = (clone $slots)->distinct()->count('subject_id');
         $weeklyMinutes = (clone $slots)
@@ -69,11 +83,11 @@ class TimetableSlotStats extends StatsOverviewWidget
 
         return [
             Stat::make('Weekly slots', $slotCount)
-                ->description($semester->name),
+                ->description($weekLabel),
             Stat::make('Subjects scheduled', $subjectCount)
-                ->description($semester->name),
+                ->description($weekLabel),
             Stat::make('Weekly hours', number_format($weeklyMinutes / 60, 1).' hrs')
-                ->description($semester->name),
+                ->description($weekLabel),
         ];
     }
 

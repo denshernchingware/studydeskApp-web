@@ -7,8 +7,10 @@ use App\Models\Subject;
 use App\Models\TimetableSlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class SaveTimetableSlot
@@ -78,7 +80,7 @@ class SaveTimetableSlot
                     ]);
                 }
 
-                $effectiveFrom = $existingSlot->effective_from->toDateString();
+                $effectiveFrom = CarbonImmutable::parse($existingSlot->effective_from->toDateString());
             } else {
                 if ((int) $owner->active_semester_id !== (int) $subject->semester_id) {
                     throw ValidationException::withMessages([
@@ -86,7 +88,8 @@ class SaveTimetableSlot
                     ]);
                 }
 
-                $effectiveFrom = CarbonImmutable::parse($data['effective_from'])->toDateString();
+                Validator::make($data, ['effective_from' => ['required', 'date_format:Y-m-d']])->validate();
+                $effectiveFrom = CarbonImmutable::parse($data['effective_from'])->startOfWeek(CarbonInterface::MONDAY);
             }
 
             $weekday = (int) $data['weekday'];
@@ -107,15 +110,52 @@ class SaveTimetableSlot
             }
 
             $semester = $subject->semester;
-            $effectiveDate = CarbonImmutable::parse($effectiveFrom)->startOfDay();
+            $semesterStart = CarbonImmutable::parse($semester->starts_on->toDateString());
+            $semesterEnd = CarbonImmutable::parse($semester->ends_on->toDateString());
+            $effectiveUntil = $existingSlot?->effective_until?->toDateString();
 
-            if (
-                $effectiveDate->lt($semester->starts_on->startOfDay()) ||
-                $effectiveDate->gt($semester->ends_on->startOfDay())
-            ) {
+            if ($existingSlot === null) {
+                $effectiveUntil = $effectiveFrom->addDays(6)->min($semesterEnd)->toDateString();
+                $effectiveFrom = $effectiveFrom->max($semesterStart);
+            } elseif (array_key_exists('effective_until', $data)) {
+                Validator::make($data, ['effective_until' => ['nullable', 'date_format:Y-m-d']])->validate();
+                if (filled($data['effective_until'])) {
+                    $effectiveUntil = $data['effective_until'];
+                }
+            }
+
+            $lastDay = $effectiveUntil === null ? $semesterEnd : CarbonImmutable::parse($effectiveUntil);
+            $firstOccurrence = $effectiveFrom->max($semesterStart);
+            $firstOccurrence = $firstOccurrence->addDays(($weekday - $firstOccurrence->dayOfWeek + 7) % 7);
+
+            if ($firstOccurrence->gt($lastDay) || $lastDay->gt($semesterEnd)) {
                 throw ValidationException::withMessages([
-                    'data.effective_from' => 'The effective date must be within the subject semester.',
+                    $existingSlot === null ? 'data.effective_from' : 'data.effective_until' => 'Choose dates that include the scheduled weekday within this semester.',
                 ]);
+            }
+
+            if ($existingSlot !== null && $effectiveUntil !== null && $existingSlot->effective_until !== null
+                && $effectiveUntil > $existingSlot->effective_until->toDateString()) {
+                throw ValidationException::withMessages([
+                    'data.effective_until' => 'Create another slot for a later date instead of extending this slot.',
+                ]);
+            }
+
+            if ($existingSlot !== null && $existingSlot->attendanceRecords()->exists()) {
+                if ((int) $existingSlot->subject_id !== (int) $subject->getKey()
+                    || $existingSlot->weekday !== $weekday
+                    || $existingSlot->start_time !== $startTime
+                    || $existingSlot->end_time !== $endTime) {
+                    throw ValidationException::withMessages([
+                        'data.subject_id' => 'This slot has attendance history. End it and create a separate slot instead.',
+                    ]);
+                }
+
+                if ($effectiveUntil !== null && $existingSlot->attendanceRecords()->whereDate('session_date', '>', $effectiveUntil)->exists()) {
+                    throw ValidationException::withMessages([
+                        'data.effective_until' => 'The end date cannot exclude attendance already recorded for this slot.',
+                    ]);
+                }
             }
 
             $overlappingSlots = TimetableSlot::query()
@@ -129,9 +169,18 @@ class SaveTimetableSlot
                 $overlappingSlots->where('id', '<>', $existingSlot->getKey());
             }
 
-            if ($overlappingSlots->exists()) {
+            $conflict = $overlappingSlots->get()->contains(function (TimetableSlot $slot) use ($firstOccurrence, $lastDay, $weekday): bool {
+                $firstDay = $firstOccurrence->max(CarbonImmutable::parse($slot->effective_from->toDateString()));
+                $endDay = $slot->effective_until === null
+                    ? $lastDay
+                    : $lastDay->min(CarbonImmutable::parse($slot->effective_until->toDateString()));
+
+                return $firstDay->addDays(($weekday - $firstDay->dayOfWeek + 7) % 7)->lte($endDay);
+            });
+
+            if ($conflict) {
                 throw ValidationException::withMessages([
-                    'data.start_time' => 'This slot overlaps another slot on the same weekday in this semester.',
+                    'data.start_time' => 'This time overlaps another slot on a date when both classes are scheduled. End the old slot first if it is being replaced.',
                 ]);
             }
 
@@ -142,7 +191,8 @@ class SaveTimetableSlot
                 'start_time' => $startTime,
                 'end_time' => $endTime,
                 'label' => $data['label'] ?? null,
-                'effective_from' => $effectiveFrom,
+                'effective_from' => $effectiveFrom->toDateString(),
+                'effective_until' => $effectiveUntil,
             ];
 
             if ($existingSlot instanceof TimetableSlot) {

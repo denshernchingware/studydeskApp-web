@@ -186,8 +186,7 @@ class Attendance extends Page
                     ->whereDate('session_date', $date->toDateString()),
             ])
             ->where('timetable_slots.user_id', $user->getKey())
-            ->where('weekday', $date->dayOfWeek)
-            ->whereDate('effective_from', '<=', $date->toDateString())
+            ->scheduledOn($date)
             ->whereHas('subject', fn ($query) => $query
                 ->where('user_id', $user->getKey())
                 ->where('semester_id', $semester->getKey()))

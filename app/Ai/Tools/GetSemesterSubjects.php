@@ -48,6 +48,7 @@ class GetSemesterSubjects implements Tool
                     'start' => substr((string) $slot->start_time, 0, 5),
                     'end' => substr((string) $slot->end_time, 0, 5),
                     'effective_from' => $slot->effective_from->toDateString(),
+                    'effective_until' => $slot->effective_until?->toDateString(),
                 ])->all(),
             ])->all();
 

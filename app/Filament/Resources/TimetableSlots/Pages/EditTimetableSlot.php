@@ -28,7 +28,7 @@ class EditTimetableSlot extends EditRecord
     {
         return [
             DeleteAction::make()
-                ->modalDescription('Deleting this slot also removes its attendance history.'),
+                ->modalDescription('Only slots with no saved attendance can be deleted.'),
         ];
     }
 }

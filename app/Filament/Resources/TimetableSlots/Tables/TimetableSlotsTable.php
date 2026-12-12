@@ -6,9 +6,13 @@ use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TimetableSlot;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
@@ -38,10 +42,25 @@ class TimetableSlotsTable
                 TextColumn::make('label')
                     ->placeholder('-'),
                 TextColumn::make('effective_from')
-                    ->label('Effective from')
+                    ->label('From')
                     ->date(),
+                TextColumn::make('effective_until')
+                    ->label('Through')
+                    ->date()
+                    ->placeholder('Repeats until ended'),
             ])
             ->filters([
+                Filter::make('week')
+                    ->schema([DatePicker::make('date')->label('Week of')])
+                    ->query(function (Builder $query, array $data): Builder {
+                        if (blank($data['date'] ?? null)) {
+                            return $query;
+                        }
+
+                        $start = CarbonImmutable::parse($data['date'])->startOfWeek(CarbonInterface::MONDAY);
+
+                        return $query->scheduledDuringWeek($start, $start->addDays(6));
+                    }),
                 SelectFilter::make('semester')
                     ->options(fn (): array => Semester::query()
                         ->where('user_id', Filament::auth()->user()?->getAuthIdentifier())
@@ -100,7 +119,7 @@ class TimetableSlotsTable
             ->recordActions([
                 EditAction::make(),
                 DeleteAction::make()
-                    ->modalDescription('Deleting this slot also removes its attendance history.'),
+                    ->modalDescription('Only slots with no saved attendance can be deleted.'),
             ])
             ->groups([
                 Group::make('weekday')

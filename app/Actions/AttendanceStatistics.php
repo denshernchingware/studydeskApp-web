@@ -75,6 +75,10 @@ class AttendanceStatistics
 
                 $endDate = $throughDate->min($semesterEnd);
 
+                if ($slot->effective_until !== null) {
+                    $endDate = $endDate->min(CarbonImmutable::parse($slot->effective_until->toDateString(), config('app.timezone')));
+                }
+
                 return $this->countWeekdayOccurrences($startDate, $endDate, (int) $slot->weekday);
             });
 
@@ -142,8 +146,7 @@ class AttendanceStatistics
                     ->whereDate('session_date', $today->toDateString()),
             ])
             ->where('user_id', $user->getKey())
-            ->where('weekday', $today->dayOfWeek)
-            ->whereDate('effective_from', '<=', $today->toDateString())
+            ->scheduledOn($today)
             ->whereHas('subject', fn ($query) => $query
                 ->where('user_id', $user->getKey())
                 ->where('semester_id', $semester->getKey()))

@@ -72,7 +72,10 @@ class BuildWeeklyTelegramSummary
             if ($rangeStart->lte($rangeEnd)) {
                 foreach ($subject->timetableSlots as $slot) {
                     $effectiveFrom = CarbonImmutable::parse($slot->effective_from->toDateString(), config('app.timezone'))->startOfDay();
-                    $expected += $this->countWeekdayOccurrences($rangeStart->max($effectiveFrom), $rangeEnd, (int) $slot->weekday);
+                    $slotEnd = $slot->effective_until === null
+                        ? $rangeEnd
+                        : $rangeEnd->min(CarbonImmutable::parse($slot->effective_until->toDateString(), config('app.timezone')));
+                    $expected += $this->countWeekdayOccurrences($rangeStart->max($effectiveFrom), $slotEnd, (int) $slot->weekday);
                 }
             }
 
