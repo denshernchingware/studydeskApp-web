@@ -23,6 +23,8 @@ class TelegramSettings extends Page
 
     protected static ?string $navigationLabel = 'Telegram';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Integrations';
+
     protected static ?string $title = 'Telegram settings';
 
     protected string $view = 'filament.pages.telegram-settings';

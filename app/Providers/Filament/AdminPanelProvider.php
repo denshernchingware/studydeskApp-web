@@ -8,6 +8,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Widgets\AccountWidget;
@@ -33,6 +34,12 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => '#6658d3',
             ])
             ->defaultThemeMode(ThemeMode::Light)
+            ->navigationGroups([
+                NavigationGroup::make('Planning')->collapsible(),
+                NavigationGroup::make('Attendance tracking')->collapsible(),
+                NavigationGroup::make('Study tools')->collapsible(),
+                NavigationGroup::make('Integrations')->collapsible(),
+            ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([

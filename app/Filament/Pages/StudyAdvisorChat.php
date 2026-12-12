@@ -20,6 +20,10 @@ class StudyAdvisorChat extends Page
 
     protected static ?string $navigationLabel = 'Study Advisor';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Study tools';
+
+    protected static ?int $navigationSort = 20;
+
     protected static ?string $title = 'Study Advisor';
 
     protected static ?string $slug = 'study-advisor';

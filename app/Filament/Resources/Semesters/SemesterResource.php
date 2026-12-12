@@ -26,6 +26,10 @@ class SemesterResource extends Resource
 
     protected static ?string $navigationLabel = 'Semesters';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Planning';
+
+    protected static ?int $navigationSort = 10;
+
     protected static ?string $modelLabel = 'semester';
 
     protected static ?string $pluralModelLabel = 'semesters';

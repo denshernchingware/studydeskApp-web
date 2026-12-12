@@ -28,6 +28,8 @@ class Attendance extends Page
 
     protected static ?string $navigationLabel = 'Attendance';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Attendance tracking';
+
     protected static ?string $title = 'Attendance';
 
     protected string $view = 'filament.pages.attendance';

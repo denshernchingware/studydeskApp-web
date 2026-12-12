@@ -26,6 +26,10 @@ class SubjectResource extends Resource
 
     protected static ?string $navigationLabel = 'Subjects';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Planning';
+
+    protected static ?int $navigationSort = 20;
+
     protected static ?string $modelLabel = 'subject';
 
     protected static ?string $pluralModelLabel = 'subjects';

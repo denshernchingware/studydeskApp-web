@@ -26,6 +26,10 @@ class TimetableSlotResource extends Resource
 
     protected static ?string $navigationLabel = 'Timetable';
 
+    protected static string|\UnitEnum|null $navigationGroup = 'Planning';
+
+    protected static ?int $navigationSort = 30;
+
     protected static ?string $modelLabel = 'study slot';
 
     protected static ?string $pluralModelLabel = 'timetable slots';
