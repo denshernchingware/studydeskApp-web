@@ -45,27 +45,89 @@
             .sd-chat__footnote { color:var(--chat-muted); margin-top:.55rem; font-size:.75rem; text-align:center; }
             .sd-chat__error { color:#b42318; font-size:.85rem; padding:.4rem .3rem 0; }
             .dark .sd-chat__error { color:#fda29b; }
-            @media(max-width:40rem) { .sd-chat { height:calc(100dvh - 10rem); } .sd-chat__greeting { padding-inline:.4rem; } .sd-chat__keys { display:none; } }
+            @media(max-width:40rem), (max-width:65rem) and (pointer:coarse) {
+                .sd-chat-shell.sd-chat-shell { gap:.55rem; }
+                .sd-chat-shell .sd-chat { height:var(--sd-chat-available, calc(100dvh - 10rem)); min-height:0; gap:.5rem; }
+                .sd-chat--empty { justify-content:space-between; padding-bottom:0; }
+                .sd-chat__greeting { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; margin:0; padding-inline:.4rem; overflow:auto; }
+                .sd-chat__greeting h2 { font-size:clamp(1.35rem, 5vw, 1.8rem); }
+                .sd-chat__input { min-height:2.25rem; max-height:min(7rem, 26dvh); font-size:1rem; }
+                .sd-chat__composer { padding:.4rem .6rem .35rem; }
+                .sd-chat__controls { padding-top:.15rem; }
+                .sd-chat__form { padding-bottom:env(safe-area-inset-bottom, 0px); }
+                .sd-chat__footnote { margin-top:.3rem; }
+                .sd-chat__keys { display:none; }
+            }
             .sd-chat-shell { --history-border:#d8dce3; --history-surface:#fff; --history-hover:#eef0f4; display:flex; flex-direction:column; gap:1rem; position:relative; }
             .dark .sd-chat-shell { --history-border:#414653; --history-surface:#252831; --history-hover:#30343f; }
             .sd-chat-shell__toolbar { display:flex; justify-content:flex-end; gap:.5rem; }
             .sd-chat-shell__main { display:flex; align-items:stretch; gap:1rem; min-width:0; }
             .sd-chat-shell .sd-chat { flex:1 1 auto; min-width:0; }
             .sd-chat-history { flex:0 0 min(16rem, 29%); min-width:0; background:var(--history-surface); border:1px solid var(--history-border); border-radius:1rem; padding:.8rem; height:min(46rem, calc(100dvh - 13rem)); overflow-y:auto; }
-            .sd-chat-history h2 { margin:0 0 .6rem; font-weight:650; font-size:.91rem; }
+            .sd-chat-history__heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin-bottom:.6rem; }
+            .sd-chat-history h2 { margin:0; font-weight:650; font-size:.91rem; }
+            .sd-chat-history__close { display:none; }
             .sd-chat-history__entry { display:block; width:100%; border-radius:.55rem; text-align:left; padding:.45rem .55rem; font-size:.86rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
             .sd-chat-history__entry:hover, .sd-chat-history__entry[aria-current="page"] { background:var(--history-hover); }
             .sd-chat-history__entry:focus-visible { outline:2px solid #806af2; outline-offset:-2px; }
             .sd-chat-history__empty { padding:.3rem 0; font-size:.82rem; }
-            @media(max-width:65rem) { .sd-chat-history { position:absolute; top:3.15rem; right:0; width:min(20rem, 95%); z-index:10; box-shadow:0 .5rem 2rem #0003; } }
+            @media(max-width:65rem) {
+                .sd-chat-history { position:fixed; inset:0; z-index:100; width:100%; height:100dvh; border:0; border-radius:0; overflow-y:auto; overscroll-behavior:contain; padding:max(.85rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+                .sd-chat-history h2 { font-size:1.15rem; }
+                .sd-chat-history__entry { font-size:1rem; padding:.75rem .65rem; min-height:2.75rem; }
+                .sd-chat-history__close { display:grid; place-items:center; width:2.75rem; height:2.75rem; flex:none; border-radius:50%; background:var(--history-hover); font-size:1.6rem; line-height:1; }
+                .sd-chat-history__close:focus-visible { outline:2px solid #806af2; outline-offset:2px; }
+            }
         </style>
-        <div class="sd-chat-shell" x-data="{ historyOpen: window.matchMedia('(min-width: 65rem)').matches }"
-            x-on:keydown.escape="if (historyOpen) { historyOpen = false; $refs.historyToggle.focus(); }">
-            <div class="sd-chat-shell__toolbar">
+        <div class="sd-chat-shell" wire:ignore.self x-data="{
+                compact: window.matchMedia('(max-width: 65rem)').matches,
+                historyOpen: !window.matchMedia('(max-width: 65rem)').matches,
+                viewport: null, breakpoint: null, onResize: null, onBreakpoint: null, frame: null,
+                init() {
+                    this.viewport = window.visualViewport;
+                    this.breakpoint = window.matchMedia('(max-width: 65rem)');
+                    this.onResize = () => {
+                        cancelAnimationFrame(this.frame);
+                        this.frame = requestAnimationFrame(() => {
+                            const { bottom } = this.$refs.toolbar.getBoundingClientRect();
+                            const viewportBottom = this.viewport ? this.viewport.height + this.viewport.offsetTop : window.innerHeight;
+                            this.$el.style.setProperty('--sd-chat-available', Math.max(152, viewportBottom - bottom - 26) + 'px');
+                        });
+                    };
+                    this.onBreakpoint = (event) => {
+                        this.compact = event.matches;
+                        this.historyOpen = !this.compact;
+                        this.onResize();
+                    };
+                    this.breakpoint.addEventListener('change', this.onBreakpoint);
+                    window.addEventListener('resize', this.onResize);
+                    this.viewport?.addEventListener('resize', this.onResize);
+                    this.viewport?.addEventListener('scroll', this.onResize);
+                    this.$nextTick(this.onResize);
+                },
+                destroy() {
+                    this.breakpoint?.removeEventListener('change', this.onBreakpoint);
+                    window.removeEventListener('resize', this.onResize);
+                    this.viewport?.removeEventListener('resize', this.onResize);
+                    this.viewport?.removeEventListener('scroll', this.onResize);
+                    cancelAnimationFrame(this.frame);
+                },
+                toggleHistory() {
+                    if (this.historyOpen) { this.closeHistory(); return; }
+                    this.historyOpen = true;
+                    if (this.compact) this.$nextTick(() => this.$refs.historyClose.focus({ preventScroll: true }));
+                },
+                closeHistory() {
+                    this.historyOpen = false;
+                    this.$nextTick(() => this.$refs.historyToggle.focus({ preventScroll: true }));
+                }
+            }"
+            x-on:keydown.escape="if (historyOpen) closeHistory()">
+            <div class="sd-chat-shell__toolbar" x-ref="toolbar">
                 <x-filament::button type="button" wire:click="startNewChat"
                     wire:loading.attr="disabled" wire:target="sendQuestion">New chat</x-filament::button>
                 <x-filament::button type="button" color="gray" x-ref="historyToggle"
-                    x-on:click="historyOpen = !historyOpen" x-bind:aria-expanded="historyOpen.toString()"
+                    x-on:click="toggleHistory()" x-bind:aria-expanded="historyOpen.toString()"
                     aria-controls="sd-advisor-history">History</x-filament::button>
             </div>
 
@@ -73,7 +135,7 @@
         <div @class(['sd-chat', 'sd-chat--empty' => $turns === []])
             wire:loading.class="sd-chat--sending" wire:target="sendQuestion"
             x-data="{ observer: null, destroy() { this.observer?.disconnect() } }"
-            x-on:study-advisor-scroll.window="$nextTick(() => { $refs.chatLog.scrollTop = $refs.chatLog.scrollHeight; $refs.composer.focus(); })">
+            x-on:study-advisor-scroll.window="$nextTick(() => { $refs.chatLog.scrollTop = $refs.chatLog.scrollHeight; if (!compact) $refs.composer.focus(); })">
             @if ($turns === [])
                 <div class="sd-chat__greeting">
                     <h2>What are we studying today?</h2>
@@ -131,13 +193,19 @@
             </form>
         </div>
 
-                <aside id="sd-advisor-history" class="sd-chat-history" x-show="historyOpen" x-cloak aria-label="Chat history">
-                    <h2>Chat history</h2>
+                <aside id="sd-advisor-history" class="sd-chat-history" x-show="historyOpen" x-cloak
+                    x-bind:role="compact ? 'dialog' : 'complementary'" x-bind:aria-modal="compact ? 'true' : null"
+                    x-trap.inert.noscroll.noreturn="compact && historyOpen" aria-labelledby="sd-advisor-history-title">
+                    <div class="sd-chat-history__heading">
+                        <h2 id="sd-advisor-history-title">Chat history</h2>
+                        <button type="button" class="sd-chat-history__close" x-ref="historyClose"
+                            x-on:click="closeHistory()" aria-label="Close chat history"><span aria-hidden="true">&times;</span></button>
+                    </div>
                     @forelse ($conversations as $conversation)
                         <button type="button" class="sd-chat-history__entry" wire:key="history-{{ $conversation['key'] }}"
                             wire:click="openChat('{{ $conversation['key'] }}')"
                             wire:loading.attr="disabled" wire:target="sendQuestion"
-                            x-on:click="if (!window.matchMedia('(min-width: 65rem)').matches) historyOpen = false"
+                            x-on:click="if (compact) closeHistory()"
                             @if ($conversation['key'] === $this->chatKey) aria-current="page" @endif
                             title="{{ $conversation['title'] }}">{{ $conversation['title'] }}</button>
                     @empty
