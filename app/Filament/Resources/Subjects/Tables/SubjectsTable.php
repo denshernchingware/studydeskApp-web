@@ -36,6 +36,11 @@ class SubjectsTable
                     ->authorize('update')
                     ->onColor('success')
                     ->tooltip('Turn on to disable attendance marking for this subject. Turn off to re-enable marking.'),
+                TextColumn::make('exam_on')
+                    ->label('Exam date')
+                    ->date()
+                    ->placeholder('Not set')
+                    ->sortable(),
                 TextColumn::make('required_sessions')
                     ->label('Required sessions')
                     ->sortable(),

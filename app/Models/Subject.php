@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'semester_id', 'name', 'code', 'description', 'color', 'required_sessions'])]
+#[Fillable(['user_id', 'semester_id', 'name', 'code', 'description', 'color', 'required_sessions', 'exam_on', 'exam_remaining_minutes', 'exam_study_focus'])]
 class Subject extends Model
 {
     /** @use HasFactory<SubjectFactory> */
@@ -51,6 +51,8 @@ class Subject extends Model
         return [
             'required_sessions' => 'integer',
             'syllabus_completed' => 'boolean',
+            'exam_on' => 'date',
+            'exam_remaining_minutes' => 'integer',
         ];
     }
 }

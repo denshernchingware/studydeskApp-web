@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Subjects\Schemas;
 
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -36,6 +37,21 @@ class SubjectForm
                     ->integer()
                     ->minValue(1)
                     ->required(),
+                DatePicker::make('exam_on')
+                    ->label('Exam date')
+                    ->helperText('StudyDesk plans to finish the syllabus 14 days before this exam.'),
+                TextInput::make('exam_remaining_minutes')
+                    ->label('Remaining study minutes')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(100000)
+                    ->helperText('Your estimate of the time still needed to cover new material.'),
+                Textarea::make('exam_study_focus')
+                    ->label('Topics to focus on')
+                    ->rows(2)
+                    ->maxLength(500)
+                    ->columnSpanFull(),
                 Textarea::make('description')
                     ->rows(3)
                     ->columnSpanFull(),
