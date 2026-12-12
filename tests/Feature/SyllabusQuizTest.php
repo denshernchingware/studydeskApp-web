@@ -54,7 +54,8 @@ it('generates selected-unit questions, hides answers, scores attempts and reopen
     $answers = array_column($attempt->questions, 'correct_index');
     $answers[0] = ($answers[0] + 1) % 4;
     $ui->set('answers', $answers)->call('submitQuiz')->assertHasNoErrors()->assertSee('Score: 4 / 5')
-        ->assertSee('Hidden explanation 1')->assertSee('Needs review')
+        ->assertSee('Quiz complete')->assertSee('Review answers')->assertDontSee('Hidden explanation 1')->assertDontSee('(Correct answer)')
+        ->call('revealAnswers')->assertDontSee('Quiz complete')->assertSee('Hidden explanation 1')->assertSee('Needs review')
         ->call('newQuiz')->call('openAttempt', $attempt->id)->assertSee('Score: 4 / 5');
     app(RunSyllabusQuiz::class)->submit($this->quizUser, $attempt->id, array_column($attempt->questions, 'correct_index'));
     expect($attempt->fresh()->score)->toBe(4)->and($attempt->fresh()->answers)->toBe($answers);
@@ -83,8 +84,20 @@ it('puts missed topics first when requested and respects the selected level and 
     $first = $quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 5, 'recall', false);
     $quiz->submit($this->quizUser, $first->id, array_map(fn ($q) => ($q['correct_index'] + 1) % 4, $first->questions));
 
-    GenerateSyllabusQuiz::fake([quizFixture(array_merge(...array_fill(0, 5, [$miss, $other])))]);
+    GenerateSyllabusQuiz::fake(array_map(fn (array $questions) => ['questions' => $questions], array_chunk(quizFixture(array_merge(...array_fill(0, 5, [$miss, $other])))['questions'], 5)));
     $next = $quiz->generate($this->quizUser, $this->quizSubject->id, [], 10, 'reason', true);
     expect($next->level)->toBe('reason')->and($next->questions)->toHaveCount(10)
         ->and($next->questions[0]['topic_id'])->toBe($miss);
+});
+
+it('allows 25 questions and rejects larger quizzes before creating any extra attempts', function (): void {
+    $id = $this->topics['Conditional probability'];
+    GenerateSyllabusQuiz::fake(array_map(fn (array $questions) => ['questions' => $questions], array_chunk(quizFixture(array_fill(0, 25, $id))['questions'], 5)));
+    $quiz = app(RunSyllabusQuiz::class);
+    $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
+    expect(fn () => $quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 26, 'recall', false))
+        ->toThrow(ValidationException::class);
+    expect(QuizAttempt::count())->toBe(0);
+    expect($quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 25, 'recall', false)->questions)
+        ->toHaveCount(25);
 });

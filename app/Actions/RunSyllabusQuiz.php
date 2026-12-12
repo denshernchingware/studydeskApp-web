@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Enums\Lab;
 use Throwable;
@@ -18,12 +19,12 @@ class RunSyllabusQuiz
 {
     public const LEVELS = ['recall' => 'Recall', 'apply' => 'Apply', 'reason' => 'Reason'];
 
-    public const COUNTS = [5, 10, 15];
+    public const COUNTS = [5, 10, 15, 20, 25];
 
     public function generate(User $user, int $subjectId, array $units, int $count, string $level, bool $focusMisses): QuizAttempt
     {
         Validator::make(compact('count', 'level', 'units'), [
-            'count' => ['required', 'in:5,10,15'],
+            'count' => ['required', 'integer', 'max:25', Rule::in(self::COUNTS)],
             'level' => ['required', 'in:recall,apply,reason'],
             'units' => ['array', 'max:25'],
             'units.*' => ['required', 'integer', 'distinct'],
@@ -65,39 +66,39 @@ class RunSyllabusQuiz
                 throw ValidationException::withMessages(['generation' => 'Too many requests. Wait a minute and try again.']);
             }
             RateLimiter::hit($key, 60);
-            $prompt = json_encode([
-                'subject' => $subject->name,
-                'count' => $count,
-                'level' => $level,
-                'topic_ids' => $selected,
-                'syllabus_topics' => $topics->only(array_unique($selected))->values()->all(),
-            ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-            try {
-                $data = GenerateSyllabusQuiz::make()->prompt($prompt, provider: Lab::Groq,
-                    model: (string) config('ai.providers.groq.models.text.default'), timeout: 45)->toArray();
-            } catch (Throwable) {
-                throw ValidationException::withMessages(['generation' => 'Could not reach the quiz generator. Try again in a moment.']);
+            $questions = [];
+            $usedPrompts = [];
+            // Large structured generation can be rejected by the provider. Build the full
+            // quiz from smaller batches, and save nothing unless every batch is valid.
+            $batches = array_chunk($selected, 5);
+            foreach ($batches as $batch) {
+                $prompt = json_encode([
+                    'subject' => $subject->name,
+                    'count' => count($batch),
+                    'level' => $level,
+                    'topic_ids' => $batch,
+                    'syllabus_topics' => $topics->only(array_unique($batch))->values()->all(),
+                    'avoid_repeating_questions' => array_slice($usedPrompts, -8),
+                ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+                try {
+                    $data = GenerateSyllabusQuiz::make(questionCount: count($batch))->prompt($prompt, provider: Lab::Groq,
+                        model: (string) config('ai.providers.groq.models.text.default'), timeout: 20)->toArray();
+                } catch (Throwable) {
+                    throw ValidationException::withMessages(['generation' => 'The quiz generator could not finish. Nothing was saved. Try again in a moment.']);
+                }
+                $batchQuestions = $this->validateBatch($data, $batch);
+                foreach ($batchQuestions as $q) {
+                    $usedPrompts[] = Str::limit($q['prompt'], 90);
+                    $questions[] = $q;
+                }
             }
-            $validated = Validator::make($data, [
-                'questions' => ['required', 'array', 'size:'.$count],
-                'questions.*' => ['array:topic_id,prompt,options,correct_index,explanation'],
-                'questions.*.topic_id' => ['required', 'integer'],
-                'questions.*.prompt' => ['required', 'string', 'max:1200'],
-                'questions.*.options' => ['required', 'array', 'size:4'],
-                'questions.*.options.*' => ['required', 'string', 'max:500'],
-                'questions.*.correct_index' => ['required', 'integer', 'between:0,3'],
-                'questions.*.explanation' => ['required', 'string', 'max:1400'],
-            ]);
-            if ($validated->fails()) {
-                $this->invalidQuiz();
-            }
-            $questions = array_values($validated->validated()['questions']);
+
             $stems = [];
-            foreach ($questions as $i => &$q) {
+            foreach ($questions as &$q) {
                 $topicId = (int) $q['topic_id'];
                 $stem = Str::lower(Str::squish($q['prompt']));
                 $options = collect($q['options'])->map(fn ($option) => Str::lower(Str::squish($option)));
-                if ($topicId !== (int) $selected[$i] || isset($stems[$stem]) || $options->unique()->count() !== 4 || ! array_is_list($q['options'])) {
+                if (isset($stems[$stem]) || $options->unique()->count() !== 4 || ! array_is_list($q['options'])) {
                     $this->invalidQuiz();
                 }
                 $stems[$stem] = true;
@@ -118,6 +119,34 @@ class RunSyllabusQuiz
             $lock->release();
         }
     }
+
+    private function validateBatch(array $data, array $selected): array
+    {
+        $validated = Validator::make($data, [
+            'questions' => ['required', 'array', 'size:'.count($selected)],
+            'questions.*' => ['array:topic_id,prompt,options,correct_index,explanation'],
+            'questions.*.topic_id' => ['required', 'integer'],
+            'questions.*.prompt' => ['required', 'string', 'max:1200'],
+            'questions.*.options' => ['required', 'array', 'size:4'],
+            'questions.*.options.*' => ['required', 'string', 'max:500'],
+            'questions.*.correct_index' => ['required', 'integer', 'between:0,3'],
+            'questions.*.explanation' => ['required', 'string', 'max:1400'],
+        ]);
+        if ($validated->fails()) {
+            $this->invalidQuiz();
+        }
+        $questions = collect($validated->validated()['questions'])->groupBy('topic_id')->map(fn ($questions) => $questions->values()->all())->all();
+        $ordered = [];
+        foreach ($selected as $topicId) {
+            if (empty($questions[$topicId])) {
+                $this->invalidQuiz();
+            }
+            $ordered[] = array_shift($questions[$topicId]);
+        }
+
+        return $ordered;
+    }
+
 
     public function find(User $user, int $id): QuizAttempt
     {

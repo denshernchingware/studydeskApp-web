@@ -39,6 +39,9 @@ class Quizzes extends Page
     #[Locked]
     public ?int $attemptId = null;
 
+    #[Locked]
+    public bool $showScore = false;
+
     public static function canAccess(): bool
     {
         return Filament::auth()->user() instanceof User;
@@ -64,6 +67,7 @@ class Quizzes extends Page
     {
         $attempt = $quiz->find($this->owner(), $id);
         $this->attemptId = $attempt->id;
+        $this->showScore = false;
         $this->answers = $attempt->answers ?? [];
         $this->resetValidation();
     }
@@ -73,12 +77,18 @@ class Quizzes extends Page
         abort_if($this->attemptId === null, 404);
         $attempt = $quiz->submit($this->owner(), $this->attemptId, $this->answers);
         $this->answers = $attempt->answers;
+        $this->showScore = true;
         $this->resetValidation();
+    }
+
+    public function revealAnswers(): void
+    {
+        $this->showScore = false;
     }
 
     public function newQuiz(): void
     {
-        $this->reset('attemptId', 'answers');
+        $this->reset('attemptId', 'answers', 'showScore');
         $this->resetValidation();
     }
 
@@ -89,7 +99,7 @@ class Quizzes extends Page
         $subject = $subjects->firstWhere('id', $this->subjectId);
         $attempt = $this->attemptId !== null ? app(RunSyllabusQuiz::class)->find($owner, $this->attemptId) : null;
         $submitted = $attempt?->submitted_at !== null;
-        $questions = array_map(fn (array $q): array => $submitted ? $q : [
+        $questions = array_map(fn (array $q): array => $submitted && ! $this->showScore ? $q : [
             'prompt' => $q['prompt'], 'options' => $q['options'],
         ], $attempt?->questions ?? []);
 

@@ -1,4 +1,23 @@
 <x-filament-panels::page>
+    <style>
+        .sd-quiz-score { inset: 0; margin: auto; padding: 0; max-width: calc(100vw - 2rem); width: 25rem; max-height: calc(100dvh - 2rem); border: 1px solid #dcd8ef; border-radius: 1.25rem; color: #241e3b; background: #fff; box-shadow: 0 1.5rem 4rem #1e153c40; }
+        .sd-quiz-score::backdrop { background: #16112895; }
+        .dark .sd-quiz-score { color: #f5f1ff; background: #211b31; border-color: #4b4263; }
+        .sd-quiz-score__content { display: grid; justify-items: center; gap: .9rem; padding: 1.75rem 1.25rem; text-align: center; }
+        .sd-quiz-score h2 { font-size: 1.35rem; font-weight: 700; }
+        .sd-quiz-score__meter { width: 9rem; aspect-ratio: 1; display: grid; place-items: center; }
+        .sd-quiz-score__meter svg, .sd-quiz-score__meter strong { grid-area: 1 / 1; }
+        .sd-quiz-score__meter svg { width: 100%; fill: none; stroke-width: 7; transform: rotate(-90deg); }
+        .sd-quiz-score__track { stroke: #ddd6fe; }
+        .dark .sd-quiz-score__track { stroke: #4e436b; }
+        .sd-quiz-score__progress { stroke: #7461df; stroke-linecap: round; }
+        @media (prefers-reduced-motion: no-preference) {
+            .sd-quiz-score[open] { animation: sd-quiz-score-enter .32s ease-out both; }
+            .sd-quiz-score[open] .sd-quiz-score__progress { animation: sd-quiz-score-fill .75s .10s ease-out both; }
+        }
+        @keyframes sd-quiz-score-enter { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+        @keyframes sd-quiz-score-fill { from { stroke-dasharray: 0 100; } }
+    </style>
     <div class="grid gap-6">
         @if ($attempt === null)
             <x-filament::section heading="Build a quiz" description="Test what you remember from your saved syllabus.">
@@ -33,7 +52,7 @@
                         @error('units.*') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
                         <div class="grid gap-4 sm:grid-cols-2">
                             <label class="grid gap-2">
-                                <span class="font-medium">Questions</span>
+                                <span class="font-medium">Questions <span class="text-sm">(max 25)</span></span>
                                 <x-filament::input.wrapper>
                                     <x-filament::input.select wire:model="count">
                                         @foreach ($counts as $size)<option value="{{ $size }}">{{ $size }}</option>@endforeach
@@ -63,6 +82,32 @@
                     </form>
                 @endif
             </x-filament::section>
+        @elseif ($showScore)
+            <x-filament::section heading="Quiz submitted" description="Your results are ready.">
+                <p>Your answers are saved.</p>
+            </x-filament::section>
+
+            @php($percent = (int) round($attempt->score / max(1, count($questions)) * 100))
+            <dialog wire:key="quiz-score-{{ $attempt->id }}" x-data x-init="if (!$el.open) $el.showModal()"
+                x-on:cancel.prevent aria-labelledby="quiz-score-heading" aria-describedby="quiz-score-value"
+                class="sd-quiz-score">
+                <div class="sd-quiz-score__content">
+                    <h2 id="quiz-score-heading">Quiz complete</h2>
+                    <div class="sd-quiz-score__meter">
+                        <svg aria-hidden="true" viewBox="0 0 120 120">
+                            <circle class="sd-quiz-score__track" cx="60" cy="60" r="52" />
+                            <circle class="sd-quiz-score__progress" cx="60" cy="60" r="52" pathLength="100"
+                                stroke-dasharray="{{ $percent }} 100" />
+                        </svg>
+                        <strong id="quiz-score-value">Score: {{ $attempt->score }} / {{ count($questions) }}</strong>
+                    </div>
+                    <p>{{ $percent }}% correct</p>
+                    <x-filament::button type="button" autofocus wire:click="revealAnswers"
+                        wire:loading.attr="disabled" wire:target="revealAnswers">
+                        Review answers
+                    </x-filament::button>
+                </div>
+            </dialog>
         @else
             <x-filament::section :heading="$attempt->subject->name" :description="$levels[$attempt->level].' · '.count($questions).' questions'">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
