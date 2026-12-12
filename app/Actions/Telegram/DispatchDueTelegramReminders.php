@@ -40,6 +40,7 @@ class DispatchDueTelegramReminders
             ->whereDate('semesters.ends_on', '>=', $sessionDate)
             ->scheduledOn($scheduledStart)
             ->whereTime('timetable_slots.start_time', '=', $scheduledStart->format('H:i:s'))
+            ->whereHas('user', fn (Builder $query) => $query->whereNull('blocked_at'))
             ->whereHas('user.telegramAccount', fn (Builder $query) => $query
                 ->whereNull('disabled_at')
                 ->where('reminders_enabled', true))

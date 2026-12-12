@@ -98,6 +98,7 @@ class TelegramUpdateProcessor
                 ->where('telegram_user_id', $update->telegram_user_id)
                 ->where('chat_id', $update->chat_id)
                 ->whereNull('disabled_at')
+                ->whereHas('user', fn ($query) => $query->whereNull('blocked_at'))
                 ->first();
 
             if ($account instanceof TelegramAccount) {

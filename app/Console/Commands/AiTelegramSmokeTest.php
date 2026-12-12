@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Actions\ScreenStudyDeskAiInput;
 use App\Actions\Telegram\BuildStudyAdvisorContext;
 use App\Ai\Agents\StudyAdvisor;
 use App\Models\Semester;
@@ -46,6 +47,7 @@ class AiTelegramSmokeTest extends Command
 
         $user = User::query()
             ->whereKey((int) $userOption)
+            ->whereNull('blocked_at')
             ->whereHas('telegramAccount', fn ($query) => $query->whereNull('disabled_at'))
             ->first();
 
@@ -61,6 +63,15 @@ class AiTelegramSmokeTest extends Command
 
         if (! $semester instanceof Semester) {
             $this->error('The selected user has no owner-matched active semester.');
+
+            return self::FAILURE;
+        }
+
+        $guard = app(ScreenStudyDeskAiInput::class);
+        $reason = $guard->rejection('advisor_smoke_test', (int) $user->id, (string) $question)
+            ?? $guard->rejection('advisor_smoke_test', (int) $user->id, $guard->advisorStudyData($user, $semester));
+        if ($reason !== null) {
+            $this->error($reason);
 
             return self::FAILURE;
         }

@@ -31,8 +31,17 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $panel->getId() === 'admin'
-            && in_array(strtolower($this->email), config('studydesk.admin_emails', []), true);
+        return $panel->getId() === 'admin' && ! $this->isBlocked();
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
+    }
+
+    public function canManageAccounts(): bool
+    {
+        return $this->is_super_admin && ! $this->isBlocked();
     }
 
     /**
@@ -102,6 +111,8 @@ class User extends Authenticatable implements FilamentUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_super_admin' => 'boolean',
+            'blocked_at' => 'datetime',
             'password' => 'hashed',
             'study_start_date' => 'date',
         ];

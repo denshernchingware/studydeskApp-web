@@ -66,6 +66,9 @@ class RunSyllabusQuiz
                 throw ValidationException::withMessages(['generation' => 'Too many requests. Wait a minute and try again.']);
             }
             RateLimiter::hit($key, 60);
+            $selectedTopicText = $topics->only(array_unique($selected))->values()->map(fn (array $topic) => $topic['unit']."\n".$topic['title']);
+            app(ScreenStudyDeskAiInput::class)->requireAllowed('generation', 'syllabus_quiz', (int) $user->id, $subject->name, ...$selectedTopicText->all());
+
             $questions = [];
             $usedPrompts = [];
             // Large structured generation can be rejected by the provider. Build the full

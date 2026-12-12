@@ -26,6 +26,7 @@ class DispatchDueTelegramWeeklySummaries
 
         TelegramAccount::query()
             ->whereNull('disabled_at')
+                ->whereHas('user', fn ($query) => $query->whereNull('blocked_at'))
             ->where('weekly_summary_enabled', true)
             ->where('weekly_summary_day', $localMoment->dayOfWeek)
             ->whereTime('weekly_summary_time', $localMoment->format('H:i:s'))

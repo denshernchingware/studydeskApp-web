@@ -21,6 +21,10 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    config(['ai.providers.groq.key' => 'test-classifier-key']);
+    \Illuminate\Support\Facades\Http::fake([
+        'https://api.groq.com/openai/v1/chat/completions' => \Illuminate\Support\Facades\Http::response(['choices' => [['message' => ['content' => '0.001']]]]),
+    ]);
     $this->travelTo(CarbonImmutable::parse('2026-12-14 08:00', config('app.timezone')));
     $this->user = User::factory()->create(['study_start_date' => '2026-12-07']);
     $this->semester = Semester::factory()->for($this->user)->create([

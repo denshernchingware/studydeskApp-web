@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Actions\ScreenStudyDeskAiInput;
 use App\Actions\Telegram\BuildStudyAdvisorContext;
 use App\Ai\Agents\StudyAdvisor;
 use App\Enums\TelegramDeliveryStatus;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Messages\MessageRole;
 use Throwable;
 
 class ProcessTelegramAiMessage implements ShouldBeUnique, ShouldQueue
@@ -54,6 +56,7 @@ class ProcessTelegramAiMessage implements ShouldBeUnique, ShouldQueue
             ->where('telegram_user_id', $update->telegram_user_id)
             ->where('chat_id', $update->chat_id)
             ->whereNull('disabled_at')
+                ->whereHas('user', fn ($query) => $query->whereNull('blocked_at'))
             ->first();
         $user = $account?->user;
 
@@ -96,7 +99,29 @@ class ProcessTelegramAiMessage implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $guard = app(ScreenStudyDeskAiInput::class);
+        $reason = $guard->rejection('telegram_advisor', (int) $user->id, (string) $update->message_text)
+            ?? $guard->rejection('telegram_advisor_context', (int) $user->id, $guard->advisorStudyData($user, $semester));
+        if ($reason !== null) {
+            $this->storeReply($update, $account, $user, $semester, $reason);
+
+            return;
+        }
+
         $conversationId = $this->ownedConversationId($account, $user, $semester);
+        if ($conversationId !== null) {
+            foreach (app(ConversationStore::class)->getLatestConversationMessages($conversationId, 24) as $message) {
+                if ($message->role !== MessageRole::User) {
+                    continue;
+                }
+                $reason = $guard->rejection('telegram_advisor', (int) $user->id, (string) $message->content);
+                if ($reason !== null) {
+                    $this->storeReply($update, $account, $user, $semester, $reason);
+
+                    return;
+                }
+            }
+        }
         $agent = new StudyAdvisor($user, $semester, $buildStudyAdvisorContext->build($user, $semester));
 
         try {

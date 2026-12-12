@@ -16,6 +16,10 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    config(['ai.providers.groq.key' => 'test-classifier-key']);
+    \Illuminate\Support\Facades\Http::fake([
+        'https://api.groq.com/openai/v1/chat/completions' => \Illuminate\Support\Facades\Http::response(['choices' => [['message' => ['content' => '0.001']]]]),
+    ]);
     $this->user = User::factory()->create();
     $this->semester = Semester::factory()->for($this->user)->create();
     $this->user->forceFill(['active_semester_id' => $this->semester->id])->save();

@@ -46,7 +46,7 @@ class SendTelegramWeeklySummary implements ShouldBeUnique, ShouldQueue
         if ($account === null
             || ! $user instanceof User
             || ! $semester instanceof Semester
-            || $account->disabled_at !== null
+            || $account->disabled_at !== null || ! $account->user()->whereNull('blocked_at')->exists()
             || ! $account->weekly_summary_enabled
             || blank($account->chat_id)
             || (int) $account->user_id !== (int) $delivery->user_id

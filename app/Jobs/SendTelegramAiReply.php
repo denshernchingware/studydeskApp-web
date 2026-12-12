@@ -40,7 +40,7 @@ class SendTelegramAiReply implements ShouldBeUnique, ShouldQueue
         $account = $delivery->telegramAccount;
 
         if ($account === null
-            || $account->disabled_at !== null
+            || $account->disabled_at !== null || ! $account->user()->whereNull('blocked_at')->exists()
             || blank($account->chat_id)
             || (int) $account->user_id !== (int) $delivery->user_id
             || $delivery->notification_type !== 'ai_response'

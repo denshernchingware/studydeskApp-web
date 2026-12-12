@@ -67,7 +67,14 @@ class ChatWithStudyAdvisor
             }
             RateLimiter::hit($key, 60);
 
-            $history = (clone $turns)->latest('id')->limit(12)->get()->reverse()
+            $guard = app(ScreenStudyDeskAiInput::class);
+            $guard->requireAllowed('question', 'web_advisor', (int) $user->id, $question);
+            $guard->requireAllowed('question', 'web_advisor_context', (int) $user->id, $guard->advisorStudyData($user, $semester));
+            $turnHistory = (clone $turns)->latest('id')->limit(12)->get()->reverse();
+            foreach ($turnHistory as $turn) {
+                $guard->requireAllowed('question', 'web_advisor', (int) $user->id, $turn->question);
+            }
+            $history = $turnHistory
                 ->flatMap(fn (WebAdvisorTurn $turn): array => [new UserMessage($turn->question), new AssistantMessage($turn->answer)])
                 ->values()->all();
             $agent = new WebStudyAdvisor(new StudyAdvisor($user, $semester, $this->context->build($user, $semester)));

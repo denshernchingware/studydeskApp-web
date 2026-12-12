@@ -39,6 +39,8 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Attendance tracking')->collapsible(),
                 NavigationGroup::make('Study tools')->collapsible(),
                 NavigationGroup::make('Integrations')->collapsible(),
+                NavigationGroup::make('Profile')->collapsible(),
+                NavigationGroup::make('Super Admin')->collapsible(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -62,6 +64,6 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ], isPersistent: true);
     }
 }

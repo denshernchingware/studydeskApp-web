@@ -66,6 +66,9 @@ class CreateTelegramLink
             }
 
             $ownerId = (int) $linkToken->user_id;
+            if (! User::query()->whereKey($ownerId)->whereNull('blocked_at')->exists()) {
+                return null;
+            }
             $linkedAccount = TelegramAccount::query()
                 ->where('user_id', $ownerId)
                 ->first();
