@@ -34,7 +34,11 @@ class SubjectResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('user_id', Filament::auth()->user()?->getAuthIdentifier())
-            ->with('semester');
+            ->with('semester')
+            ->withCount([
+                'syllabusTopics',
+                'syllabusTopics as completed_syllabus_topics_count' => fn (Builder $query) => $query->whereNotNull('syllabus_topics.completed_at'),
+            ]);
     }
 
     public static function form(Schema $schema): Schema

@@ -36,6 +36,12 @@ class GetExamStudyPlan implements Tool
             $args['start_time'] ?? '18:00',
             (int) ($args['daily_minutes'] ?? 90),
         );
+        $plan['subjects'] = array_map(function (array $subject): array {
+            $subject['pending_topic_count'] = count($subject['pending_topics']);
+            $subject['pending_topics'] = array_slice($subject['pending_topics'], 0, 10);
+
+            return $subject;
+        }, $plan['subjects']);
         $plan['total_blocks'] = count($plan['blocks']);
         $plan['blocks'] = array_slice($plan['blocks'], 0, 21);
 

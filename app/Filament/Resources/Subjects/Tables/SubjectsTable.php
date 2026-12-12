@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Subjects\Tables;
 
 use App\Models\Semester;
+use App\Models\Subject;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -31,6 +32,15 @@ class SubjectsTable
                 TextColumn::make('color')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => ucfirst($state)),
+                TextColumn::make('syllabus_progress')
+                    ->label('Topics completed')
+                    ->state(function (Subject $record): ?string {
+                        $total = (int) $record->syllabus_topics_count;
+                        $done = (int) $record->completed_syllabus_topics_count;
+
+                        return $total === 0 ? null : $done.'/'.$total.' ('.round($done / $total * 100, 1).'%)';
+                    })
+                    ->placeholder('No syllabus'),
                 ToggleColumn::make('syllabus_completed')
                     ->label('Syllabus complete')
                     ->authorize('update')

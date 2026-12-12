@@ -38,7 +38,7 @@
                         @switch($row['status'])
                             @case('complete') Syllabus already marked complete. @break
                             @case('missing_exam') Add an exam date to plan this subject. @break
-                            @case('missing_estimate') Add estimated remaining study minutes. @break
+                            @case('missing_estimate') Add time estimates for unfinished topics, or enter a subject-level estimate. @break
                             @case('exam_passed') This exam date has passed. @break
                             @case('target_passed') The 14-day target has passed. {{ $row['shortfall_minutes'] }} minutes still estimated. @break
                             @case('outside_horizon') This target is outside the one-year planning window. @break
@@ -46,6 +46,12 @@
                             @case('shortfall') {{ $row['planned_minutes'] }} minutes fit. Find {{ $row['shortfall_minutes'] }} more minutes before the target or adjust the deadline expectation. @break
                         @endswitch
                     </p>
+                    @if ($row['syllabus_percent'] !== null)
+                        <p class="text-sm">Tracked syllabus: {{ $row['syllabus_percent'] }}% · {{ count($row['pending_topics']) }} topics left.</p>
+                        @if ($row['pending_topics'] !== [])
+                            <p class="text-sm">Next unchecked topics: {{ collect($row['pending_topics'])->take(3)->map(fn (array $topic): string => $topic['unit'].': '.$topic['title'])->join('; ') }}.</p>
+                        @endif
+                    @endif
                     @if (filled($row['focus']))
                         <p class="text-sm">Your study focus: {{ $row['focus'] }}</p>
                     @endif
@@ -59,6 +65,9 @@
                     <p class="font-medium">{{ \Carbon\CarbonImmutable::parse($day)->format('D, M j, Y') }}</p>
                     @foreach ($blocks as $block)
                         <p class="text-sm">{{ $block['start'] }}–{{ $block['end'] }} · {{ $block['subject'] }} ({{ $block['minutes'] }} min)</p>
+                        @if ($block['topics'] !== [])
+                            <p class="text-sm">{{ implode('; ', $block['topics']) }}</p>
+                        @endif
                     @endforeach
                 </div>
             @empty

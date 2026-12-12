@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 #[Fillable(['user_id', 'semester_id', 'name', 'code', 'description', 'color', 'required_sessions', 'exam_on', 'exam_remaining_minutes', 'exam_study_focus'])]
 class Subject extends Model
@@ -39,6 +40,16 @@ class Subject extends Model
     public function timetableSlots(): HasMany
     {
         return $this->hasMany(TimetableSlot::class);
+    }
+
+    public function syllabusUnits(): HasMany
+    {
+        return $this->hasMany(SyllabusUnit::class)->orderBy('syllabus_units.id');
+    }
+
+    public function syllabusTopics(): HasManyThrough
+    {
+        return $this->hasManyThrough(SyllabusTopic::class, SyllabusUnit::class);
     }
 
     /**

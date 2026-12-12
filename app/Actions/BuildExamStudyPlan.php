@@ -7,13 +7,14 @@ use App\Models\Subject;
 use App\Models\TimetableSlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Auth\Access\AuthorizationException;
 
 class BuildExamStudyPlan
 {
     public const REVISION_DAYS = 14;
 
-    public function __construct(private readonly AttendanceStatistics $attendance) {}
+    public function __construct(private readonly AttendanceStatistics $attendance, private readonly ManageSubjectSyllabus $syllabus) {}
 
     /**
      * Plan against the recorded timetable and the student's own workload estimates.
@@ -36,21 +37,35 @@ class BuildExamStudyPlan
         $rows = [];
         $blocks = [];
 
-        foreach ($this->attendance->forSemester($user, $semester) as $stats) {
+        $statistics = $this->attendance->forSemester($user, $semester);
+        (new Collection(array_column($statistics, 'subject')))->load('syllabusUnits.topics');
+
+        foreach ($statistics as $stats) {
             /** @var Subject $subject */
             $subject = $stats['subject'];
             $exam = $subject->exam_on === null
                 ? null
                 : CarbonImmutable::parse($subject->exam_on->toDateString(), $timezone);
             $deadline = $exam?->subDays(self::REVISION_DAYS);
-            $remaining = $subject->syllabus_completed ? 0 : $subject->exam_remaining_minutes;
+            $tracker = $this->syllabus->progress($subject);
+            $pendingTopics = $tracker['pending'];
+            $tracked = $tracker['total'] > 0;
+            $topicMinutes = array_sum(array_column($pendingTopics, 'minutes'));
+            $allEstimated = $tracked && ! in_array(null, array_column($pendingTopics, 'minutes'), true);
+            $complete = $tracked ? $pendingTopics === [] : $subject->syllabus_completed;
+            $remaining = match (true) {
+                $complete => 0,
+                $allEstimated => $topicMinutes,
+                $subject->exam_remaining_minutes !== null => max($topicMinutes, $subject->exam_remaining_minutes),
+                default => null,
+            };
 
             if ($exam !== null) {
                 $examDays[$exam->toDateString()] = true;
             }
 
             $status = match (true) {
-                $subject->syllabus_completed => 'complete',
+                $complete => 'complete',
                 $exam === null => 'missing_exam',
                 $exam->lt($today) => 'exam_passed',
                 $remaining === null => 'missing_estimate',
@@ -66,6 +81,10 @@ class BuildExamStudyPlan
                 'focus' => $subject->exam_study_focus,
                 'attendance_rate' => $stats['rate'] === null ? null : round($stats['rate'], 1),
                 'remaining_minutes' => $remaining,
+                'syllabus_percent' => $tracker['percent'],
+                'units' => array_map(fn (array $unit): array => array_diff_key($unit, ['topics' => true]), $tracker['units']),
+                'pending_topics' => $pendingTopics,
+                'estimate_source' => $complete ? null : ($allEstimated ? 'topic_estimates' : ($remaining !== null ? 'subject_estimate' : null)),
                 'planned_minutes' => 0,
                 'shortfall_minutes' => null,
                 'projected_finish' => null,
@@ -144,6 +163,29 @@ class BuildExamStudyPlan
     }
 
     /**
+     * @param  array<string, mixed>  $row
+     * @return list<string>
+     */
+    private function topicsForBlock(array $row, int $minutes): array
+    {
+        if ($row['estimate_source'] !== 'topic_estimates') {
+            return [];
+        }
+
+        $progress = 0;
+        $topics = [];
+        foreach ($row['pending_topics'] as $topic) {
+            $end = $progress + $topic['minutes'];
+            if ($end > $row['planned_minutes'] && $progress < $row['planned_minutes'] + $minutes) {
+                $topics[] = $topic['unit'].': '.$topic['title'];
+            }
+            $progress = $end;
+        }
+
+        return $topics;
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $rows
      * @param  list<array<string, mixed>>  $blocks
      */
@@ -167,6 +209,7 @@ class BuildExamStudyPlan
                 'end' => $stop->isStartOfDay() ? '24:00' : $stop->format('H:i'),
                 'subject' => $row['subject'],
                 'minutes' => $minutes,
+                'topics' => $this->topicsForBlock($row, $minutes),
             ];
             $row['planned_minutes'] += $minutes;
             if ($row['planned_minutes'] === $row['remaining_minutes']) {
