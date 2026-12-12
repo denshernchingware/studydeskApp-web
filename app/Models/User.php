@@ -3,6 +3,8 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\TimetableMode;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -32,6 +34,18 @@ class User extends Authenticatable implements FilamentUser
     public function canAccessPanel(Panel $panel): bool
     {
         return $panel->getId() === 'admin' && ! $this->isBlocked();
+    }
+
+    public function timetableModeChanges(): HasMany
+    {
+        return $this->hasMany(TimetableModeChange::class)->orderByDesc('effective_on');
+    }
+
+    public function timetableModeOn(CarbonInterface $date): ?TimetableMode
+    {
+        return $this->timetableModeChanges->first(
+            fn (TimetableModeChange $change): bool => $change->effective_on->toDateString() <= $date->toDateString(),
+        )?->mode;
     }
 
     public function isBlocked(): bool
@@ -115,6 +129,7 @@ class User extends Authenticatable implements FilamentUser
             'blocked_at' => 'datetime',
             'password' => 'hashed',
             'study_start_date' => 'date',
+            'timetable_mode' => TimetableMode::class,
         ];
     }
 }

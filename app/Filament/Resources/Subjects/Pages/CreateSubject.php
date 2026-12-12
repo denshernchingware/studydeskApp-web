@@ -31,6 +31,8 @@ class CreateSubject extends CreateRecord
 
         $data['user_id'] = $user->getKey();
         $data['semester_id'] = $activeSemesterId;
+        // The legacy column is still required by existing databases, but no longer drives attendance.
+        $data['required_sessions'] = 0;
 
         return $data;
     }

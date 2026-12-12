@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\TimetableSlots\Pages;
 
+use App\Actions\SetTimetableMode;
+use App\Enums\TimetableMode;
 use App\Filament\Resources\Semesters\SemesterResource;
+use Illuminate\Validation\ValidationException;
 use App\Filament\Resources\Subjects\SubjectResource;
 use App\Filament\Resources\TimetableSlots\TimetableSlotResource;
 use App\Filament\Widgets\TimetableSlotStats;
@@ -16,6 +19,27 @@ class ListTimetableSlots extends ListRecords
 {
     protected static string $resource = TimetableSlotResource::class;
 
+    protected string $view = 'filament.pages.timetable-mode-list';
+
+    public function timetableMode(): ?TimetableMode
+    {
+        return Filament::auth()->user()?->timetable_mode;
+    }
+
+    public function setTimetableMode(string $mode): void
+    {
+        $user = Filament::auth()->user();
+        abort_unless($user instanceof User && ! $user->isBlocked(), 403);
+
+        $selection = TimetableMode::tryFrom($mode);
+        if ($selection === null) {
+            throw ValidationException::withMessages(['mode' => 'Choose a valid timetable mode.']);
+        }
+
+        app(SetTimetableMode::class)->set($user, $selection);
+        $this->redirect(static::getResource()::getUrl('index'));
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -23,7 +47,7 @@ class ListTimetableSlots extends ListRecords
                 ->visible(function (): bool {
                     $user = Filament::auth()->user();
 
-                    return $user instanceof User && filled($user->active_semester_id) && $user->subjects()
+                    return $this->timetableMode() !== null && $user instanceof User && filled($user->active_semester_id) && $user->subjects()
                         ->where('semester_id', $user->active_semester_id)
                         ->exists();
                 }),
@@ -50,15 +74,16 @@ class ListTimetableSlots extends ListRecords
 
     protected function getHeaderWidgets(): array
     {
-        return [
-            TimetableSlotStats::class,
-        ];
+        return $this->timetableMode() === null ? [] : [TimetableSlotStats::class];
     }
 
     public function getWidgetData(): array
     {
-        return [
-            'tableFilters' => $this->tableFilters,
-        ];
+        $filters = $this->tableFilters ?? [];
+        if ($this->timetableMode() === TimetableMode::Repeating) {
+            unset($filters['week']);
+        }
+
+        return ['tableFilters' => $filters];
     }
 }

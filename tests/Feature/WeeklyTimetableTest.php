@@ -7,6 +7,7 @@ use App\Actions\Telegram\BuildWeeklyTelegramSummary;
 use App\Actions\Telegram\DispatchDueTelegramReminders;
 use App\Ai\Tools\GetStudySchedule;
 use App\Enums\AttendanceStatus;
+use App\Enums\TimetableMode;
 use App\Filament\Pages\Attendance;
 use App\Filament\Resources\TimetableSlots\Pages\CreateTimetableSlot;
 use App\Filament\Resources\TimetableSlots\Pages\ListTimetableSlots;
@@ -30,7 +31,7 @@ beforeEach(function (): void {
     $this->semester = Semester::factory()->for($this->user)->create([
         'starts_on' => '2026-12-07', 'ends_on' => '2027-02-01',
     ]);
-    $this->user->forceFill(['active_semester_id' => $this->semester->id])->save();
+    $this->user->forceFill(['active_semester_id' => $this->semester->id, 'timetable_mode' => TimetableMode::Weekly])->save();
     $this->economics = Subject::factory()->for($this->user)->for($this->semester)->create(['name' => 'Economics']);
     $this->accounting = Subject::factory()->for($this->user)->for($this->semester)->create(['name' => 'Accounting']);
     $this->fields = ['weekday' => 1, 'start_time' => '09:00', 'end_time' => '10:00'];

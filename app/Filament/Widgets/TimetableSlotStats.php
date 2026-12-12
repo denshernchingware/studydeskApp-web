@@ -58,7 +58,10 @@ class TimetableSlotStats extends StatsOverviewWidget
                 ->where('semester_id', $semester->getKey()));
 
         $weekDate = data_get($this->tableFilters, 'week.date');
-        $weekStart = (filled($weekDate) ? CarbonImmutable::parse($weekDate) : CarbonImmutable::today(config('app.timezone')))
+        $today = CarbonImmutable::today(config('app.timezone'));
+        $latest = $user->timetableModeChanges->first()?->effective_on;
+        $defaultDate = $latest ? $today->max($latest) : $today;
+        $weekStart = (filled($weekDate) ? CarbonImmutable::parse($weekDate) : $defaultDate)
             ->startOfWeek(CarbonInterface::MONDAY);
         $weekEnd = $weekStart->addDays(6);
         $start = $weekStart->max(CarbonImmutable::parse($semester->starts_on->toDateString()));

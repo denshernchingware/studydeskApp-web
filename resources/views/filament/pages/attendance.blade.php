@@ -54,7 +54,7 @@
                         $slot = $session['slot'];
                         $record = $session['record'];
                         $status = $record?->status?->value;
-                        $disabled = $slot->subject->syllabus_completed || ($session['completed'] && $record === null) || $this->selectedDate > today(config('app.timezone'))->toDateString();
+                        $disabled = $slot->subject->syllabus_completed || $this->selectedDate > today(config('app.timezone'))->toDateString();
                     @endphp
 
                     <article class="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900 lg:flex-row lg:items-center lg:justify-between">
@@ -66,8 +66,6 @@
                                 @endif
                                 @if ($slot->subject->syllabus_completed)
                                     <span class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-400/10 dark:text-success-300">Syllabus complete (marking disabled)</span>
-                                @elseif ($session['completed'])
-                                    <span class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-400/10 dark:text-success-300">Present target reached · existing marks can still be edited</span>
                                 @endif
                             </div>
                             <p class="text-sm text-gray-600 dark:text-gray-300">
@@ -116,7 +114,7 @@
             <section class="space-y-4">
                 <div>
                     <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Subject summary</h2>
-                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Expected sessions are counted through today inside this semester. Attendance rate uses marked sessions only.</p>
+                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">Attendance rate = marked Present ÷ timetable sessions that have started in this semester. Unmarked sessions are shown separately from absences.</p>
                 </div>
 
                 <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
@@ -127,31 +125,22 @@
                                 <th class="px-4 py-3">Expected</th>
                                 <th class="px-4 py-3">Present</th>
                                 <th class="px-4 py-3">Absent</th>
-                                <th class="px-4 py-3">Rate</th>
-                                <th class="px-4 py-3">Target progress</th>
+                                <th class="px-4 py-3">Unmarked</th>
+                                <th class="px-4 py-3">Attendance rate</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                             @forelse ($this->summaries as $summary)
                                 @php
                                     $subject = $summary['subject'];
-                                    $progress = min(100, (int) round(($summary['present'] / $subject->required_sessions) * 100));
                                 @endphp
                                 <tr>
                                     <th class="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-950 dark:text-white">{{ $subject->name }}</th>
                                     <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $summary['expected_sessions'] }}</td>
                                     <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $summary['present'] }}</td>
                                     <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $summary['absent'] }}</td>
-                                    <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ is_null($summary['rate']) ? '—' : number_format($summary['rate'], 1).'%' }}</td>
-                                    <td class="min-w-56 px-4 py-3">
-                                        <div class="flex items-center justify-between gap-3 text-gray-700 dark:text-gray-200">
-                                            <span>{{ $summary['present'] }} / {{ $subject->required_sessions }} present</span>
-                                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ $summary['completed'] ? 'Present target complete' : $summary['remaining_sessions'].' present to target' }}</span>
-                                        </div>
-                                        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-                                            <div class="h-full rounded-full bg-primary-600 dark:bg-primary-400" style="width: {{ $progress }}%"></div>
-                                        </div>
-                                    </td>
+                                    <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $summary['unmarked_sessions'] }}</td>
+                                    <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ is_null($summary['rate']) ? '-' : number_format($summary['rate'], 1).'%' }}</td>
                                 </tr>
                             @empty
                                 <tr>

@@ -118,7 +118,7 @@ class SaveAttendanceRecord
                 ]);
             }
 
-            if (! $slot->occursOn($date)) {
+            if (! $slot->occursOn($date, $owner)) {
                 throw ValidationException::withMessages([
                     'selectedDate' => 'This slot is not scheduled on the selected date.',
                 ]);
@@ -145,24 +145,6 @@ class SaveAttendanceRecord
 
             if (! $toggle && $record instanceof AttendanceRecord && $record->status === $status) {
                 return $record;
-            }
-
-            $presentCount = AttendanceRecord::query()
-                ->where('user_id', $owner->getKey())
-                ->where('status', AttendanceStatus::Present->value)
-                ->whereBetween('session_date', [
-                    $semester->starts_on->toDateString(),
-                    $semester->ends_on->toDateString(),
-                ])
-                ->whereHas('timetableSlot', fn ($query) => $query
-                    ->where('user_id', $owner->getKey())
-                    ->where('subject_id', $subject->getKey()))
-                ->count();
-
-            if (! $record instanceof AttendanceRecord && $presentCount >= $subject->required_sessions) {
-                throw ValidationException::withMessages([
-                    'selectedDate' => 'This subject has reached its required number of present sessions.',
-                ]);
             }
 
             if ($record instanceof AttendanceRecord) {

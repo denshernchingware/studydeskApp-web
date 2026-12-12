@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TimetableSlots\Schemas;
 
+use App\Enums\TimetableMode;
 use App\Models\Subject;
 use App\Models\TimetableSlot;
 use App\Models\User;
@@ -57,8 +58,13 @@ class TimetableSlotForm
                 TextInput::make('label')
                     ->maxLength(60),
                 DatePicker::make('effective_from')
-                    ->label(fn (?TimetableSlot $record): string => $record === null ? 'Week of' : 'Effective from')
-                    ->helperText(fn (?TimetableSlot $record): ?string => $record === null ? 'Choose any date in the Monday–Sunday week for this class.' : null)
+                    ->label(fn (?TimetableSlot $record): string => $record !== null ? 'Effective from'
+                        : (Filament::auth()->user()?->timetable_mode === TimetableMode::Repeating ? 'Starts on' : 'Week of'))
+                    ->helperText(fn (?TimetableSlot $record): ?string => $record !== null
+                        ? null
+                        : (Filament::auth()->user()?->timetable_mode === TimetableMode::Repeating
+                            ? 'This class repeats from this date until the semester ends.'
+                            : 'Choose any date in the Monday to Sunday week for this class.'))
                     ->required()
                     ->default(function (?TimetableSlot $record): ?string {
                         if ($record instanceof TimetableSlot) {
@@ -73,8 +79,18 @@ class TimetableSlotForm
 
                         $semester = $user->semesters()->whereKey($user->active_semester_id)->first();
 
-                        return $semester === null ? null : CarbonImmutable::today(config('app.timezone'))
-                            ->max($semester->starts_on)->startOfWeek(CarbonInterface::MONDAY)->toDateString();
+                        if ($semester === null) {
+                            return null;
+                        }
+                        $start = CarbonImmutable::today(config('app.timezone'))->max($semester->starts_on);
+                        $modeStart = $user->timetableModeChanges->first()?->effective_on;
+                        if ($modeStart !== null) {
+                            $start = $start->max($modeStart);
+                        }
+
+                        return ($user->timetable_mode === TimetableMode::Repeating
+                            ? $start
+                            : $start->startOfWeek(CarbonInterface::MONDAY))->toDateString();
                     })
                     ->disabled(fn (?TimetableSlot $record): bool => $record instanceof TimetableSlot),
                 DatePicker::make('effective_until')

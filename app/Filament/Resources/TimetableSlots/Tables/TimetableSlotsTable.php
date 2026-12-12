@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\TimetableSlots\Tables;
 
+use App\Enums\TimetableMode;
 use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TimetableSlot;
@@ -24,6 +25,10 @@ class TimetableSlotsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => ($mode = Filament::auth()->user()?->timetable_mode) === null
+                ? $query
+                : $query->ofMode($mode))
+            ->emptyStateHeading('No timetable set')
             ->columns([
                 TextColumn::make('weekday_name')
                     ->label('Day')
@@ -45,21 +50,23 @@ class TimetableSlotsTable
                     ->label('From')
                     ->date(),
                 TextColumn::make('effective_until')
+                    ->hidden(fn (): bool => Filament::auth()->user()?->timetable_mode === TimetableMode::Repeating)
                     ->label('Through')
                     ->date()
                     ->placeholder('Repeats until ended'),
             ])
             ->filters([
                 Filter::make('week')
+                    ->hidden(fn (): bool => Filament::auth()->user()?->timetable_mode !== TimetableMode::Weekly)
                     ->schema([DatePicker::make('date')->label('Week of')])
                     ->query(function (Builder $query, array $data): Builder {
-                        if (blank($data['date'] ?? null)) {
+                        if (Filament::auth()->user()?->timetable_mode !== TimetableMode::Weekly || blank($data['date'] ?? null)) {
                             return $query;
                         }
 
                         $start = CarbonImmutable::parse($data['date'])->startOfWeek(CarbonInterface::MONDAY);
 
-                        return $query->scheduledDuringWeek($start, $start->addDays(6));
+                        return $query->scheduledDuringWeek($start, $start->addDays(6), respectMode: false);
                     }),
                 SelectFilter::make('semester')
                     ->options(fn (): array => Semester::query()

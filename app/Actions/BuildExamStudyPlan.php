@@ -130,7 +130,7 @@ class BuildExamStudyPlan
                     : collect();
 
                 foreach ($busy as $slot) {
-                    if (! $slot->occursOn($date)) {
+                    if (! $slot->occursOn($date, $user)) {
                         continue;
                     }
                     $classStart = CarbonImmutable::parse($day.' '.$slot->start_time, $timezone);

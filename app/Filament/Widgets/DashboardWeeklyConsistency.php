@@ -42,6 +42,12 @@ class DashboardWeeklyConsistency extends ChartWidget
             'labels' => $periodData['labels'],
             'datasets' => [
                 [
+                    'label' => 'Expected',
+                    'data' => $periodData['expected'],
+                    'backgroundColor' => 'rgba(102, 88, 211, 0.55)',
+                    'borderRadius' => 4,
+                ],
+                [
                     'label' => 'Present',
                     'data' => $periodData['present'],
                     'backgroundColor' => 'rgba(34, 197, 94, 0.75)',

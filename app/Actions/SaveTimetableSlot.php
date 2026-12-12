@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\TimetableMode;
 use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TimetableSlot;
@@ -89,7 +90,10 @@ class SaveTimetableSlot
                 }
 
                 Validator::make($data, ['effective_from' => ['required', 'date_format:Y-m-d']])->validate();
-                $effectiveFrom = CarbonImmutable::parse($data['effective_from'])->startOfWeek(CarbonInterface::MONDAY);
+                $effectiveFrom = CarbonImmutable::parse($data['effective_from']);
+                if ($owner->timetable_mode !== TimetableMode::Repeating) {
+                    $effectiveFrom = $effectiveFrom->startOfWeek(CarbonInterface::MONDAY);
+                }
             }
 
             $weekday = (int) $data['weekday'];
@@ -114,9 +118,19 @@ class SaveTimetableSlot
             $semesterEnd = CarbonImmutable::parse($semester->ends_on->toDateString());
             $effectiveUntil = $existingSlot?->effective_until?->toDateString();
 
+            $scheduleMode = $existingSlot?->scheduleMode() ?? $owner->timetable_mode ?? TimetableMode::Weekly;
+
             if ($existingSlot === null) {
-                $effectiveUntil = $effectiveFrom->addDays(6)->min($semesterEnd)->toDateString();
-                $effectiveFrom = $effectiveFrom->max($semesterStart);
+                $effectiveUntil = $scheduleMode === TimetableMode::Repeating
+                    ? null
+                    : $effectiveFrom->addDays(6)->min($semesterEnd)->toDateString();
+                $modeStart = $owner->timetableModeChanges->first()?->effective_on;
+                if ($modeStart !== null && ($effectiveUntil === null ? $effectiveFrom->lt($modeStart) : $effectiveUntil < $modeStart->toDateString())) {
+                    throw ValidationException::withMessages([
+                        'data.effective_from' => 'Choose a date on or after this timetable mode starts ('.$modeStart->toDateString().').',
+                    ]);
+                }
+                $effectiveFrom = $effectiveFrom->max($semesterStart)->max($modeStart ?? $semesterStart);
             } elseif (array_key_exists('effective_until', $data)) {
                 Validator::make($data, ['effective_until' => ['nullable', 'date_format:Y-m-d']])->validate();
                 if (filled($data['effective_until'])) {
@@ -169,13 +183,16 @@ class SaveTimetableSlot
                 $overlappingSlots->where('id', '<>', $existingSlot->getKey());
             }
 
-            $conflict = $overlappingSlots->get()->contains(function (TimetableSlot $slot) use ($firstOccurrence, $lastDay, $weekday): bool {
+            $conflict = $overlappingSlots->get()->contains(function (TimetableSlot $slot) use ($firstOccurrence, $lastDay, $weekday, $owner, $scheduleMode): bool {
                 $firstDay = $firstOccurrence->max(CarbonImmutable::parse($slot->effective_from->toDateString()));
                 $endDay = $slot->effective_until === null
                     ? $lastDay
                     : $lastDay->min(CarbonImmutable::parse($slot->effective_until->toDateString()));
 
-                return $firstDay->addDays(($weekday - $firstDay->dayOfWeek + 7) % 7)->lte($endDay);
+                $overlapDate = $firstDay->addDays(($weekday - $firstDay->dayOfWeek + 7) % 7);
+
+                return $overlapDate->lte($endDay)
+                    && ($slot->scheduleMode() === $scheduleMode || $owner->timetableModeOn($overlapDate) === null);
             });
 
             if ($conflict) {
@@ -193,6 +210,7 @@ class SaveTimetableSlot
                 'label' => $data['label'] ?? null,
                 'effective_from' => $effectiveFrom->toDateString(),
                 'effective_until' => $effectiveUntil,
+                'schedule_mode' => $scheduleMode,
             ];
 
             if ($existingSlot instanceof TimetableSlot) {

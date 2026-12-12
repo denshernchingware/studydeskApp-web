@@ -24,7 +24,7 @@ class GetAttendanceProgress implements Tool
      */
     public function description(): Stringable|string
     {
-        return 'Read semester attendance and required-session target progress for the linked owner.';
+        return 'Read semester attendance to date as Present divided by elapsed timetable sessions for the linked owner.';
     }
 
     /**
@@ -43,17 +43,15 @@ class GetAttendanceProgress implements Tool
                 'marked_sessions' => $summary['marked_sessions'],
                 'present' => $summary['present'],
                 'absent' => $summary['absent'],
-                'unmarked_expected' => max(0, $summary['expected_sessions'] - $summary['marked_sessions']),
+                'unmarked_expected' => $summary['unmarked_sessions'],
                 'attendance_rate_percent' => $summary['rate'] === null ? null : round($summary['rate'], 1),
-                'target_required' => (int) $summary['subject']->required_sessions,
-                'target_remaining' => $summary['remaining_sessions'],
-                'target_complete' => $summary['completed'],
             ])->all();
 
         return json_encode([
             'semester' => $this->semester->name,
             'timezone' => config('app.timezone'),
             'as_of' => CarbonImmutable::now(config('app.timezone'))->toDateTimeString(),
+            'rate_basis' => 'present / timetable sessions already started; unmarked is not the same as absent',
             'subjects' => $progress,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }

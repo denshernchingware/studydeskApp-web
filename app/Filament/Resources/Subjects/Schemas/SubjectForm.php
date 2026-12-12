@@ -31,12 +31,6 @@ class SubjectForm
                     ->rules(['in:violet,blue,green,orange,pink,teal'])
                     ->required()
                     ->default('violet'),
-                TextInput::make('required_sessions')
-                    ->label('Required sessions')
-                    ->numeric()
-                    ->integer()
-                    ->minValue(1)
-                    ->required(),
                 DatePicker::make('exam_on')
                     ->label('Exam date')
                     ->helperText('StudyDesk plans to finish the syllabus 14 days before this exam.'),

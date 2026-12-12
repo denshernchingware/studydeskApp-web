@@ -36,13 +36,13 @@ class DashboardAttendanceStats extends StatsOverviewWidget
 
         return [
             Stat::make('Overall attendance', is_null($totals['rate']) ? 'N/A' : number_format($totals['rate'], 1).'%')
-                ->description(($totals['present'] + $totals['absent']).' marked sessions')
+                ->description($totals['present'].' present / '.$totals['expected'].' expected to date')
                 ->color('primary'),
             Stat::make('Present sessions', $totals['present'])
                 ->color('success'),
             Stat::make('Absent sessions', $totals['absent'])
                 ->color('danger'),
-            Stat::make('Active subjects', $totals['active_subjects']),
+            Stat::make('Unmarked sessions', $totals['unmarked']),
         ];
     }
 
@@ -60,7 +60,7 @@ class DashboardAttendanceStats extends StatsOverviewWidget
             Stat::make('Overall attendance', 'N/A'),
             Stat::make('Present sessions', 0),
             Stat::make('Absent sessions', 0),
-            Stat::make('Active subjects', 0),
+            Stat::make('Unmarked sessions', 0),
         ];
     }
 }

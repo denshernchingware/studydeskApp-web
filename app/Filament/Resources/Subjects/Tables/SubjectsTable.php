@@ -51,9 +51,6 @@ class SubjectsTable
                     ->date()
                     ->placeholder('Not set')
                     ->sortable(),
-                TextColumn::make('required_sessions')
-                    ->label('Required sessions')
-                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('semester_id')

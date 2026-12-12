@@ -25,7 +25,7 @@ function isolationFixture(string $label): array
 {
     $user = User::factory()->create();
     $semester = Semester::factory()->for($user)->create(['name' => $label.' semester']);
-    $user->forceFill(['active_semester_id' => $semester->id])->save();
+    $user->forceFill(['active_semester_id' => $semester->id, 'timetable_mode' => 'weekly'])->save();
     $subject = Subject::factory()->for($user)->for($semester)->create(['name' => $label.' subject']);
     $slot = TimetableSlot::factory()->for($subject)->create(['weekday' => today()->dayOfWeek, 'label' => $label.' slot']);
     AttendanceRecord::factory()->for($slot)->create(['status' => AttendanceStatus::Present]);

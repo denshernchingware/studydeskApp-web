@@ -161,7 +161,7 @@ class Attendance extends Page
     }
 
     /**
-     * @return array<int, array{slot: TimetableSlot, record: AttendanceRecord|null, completed: bool}>
+     * @return array<int, array{slot: TimetableSlot, record: AttendanceRecord|null}>
      */
     public function getSessionsProperty(): array
     {
@@ -176,9 +176,6 @@ class Attendance extends Page
         if ($date->lt($user->study_start_date->startOfDay())) {
             return [];
         }
-
-        $summaries = collect(app(AttendanceStatistics::class)->forSemester($user, $semester))
-            ->keyBy(fn (array $summary): int => (int) $summary['subject']->getKey());
 
         $slots = TimetableSlot::query()
             ->with([
@@ -198,12 +195,11 @@ class Attendance extends Page
         return $slots->map(fn (TimetableSlot $slot): array => [
             'slot' => $slot,
             'record' => $slot->attendanceRecords->first(),
-            'completed' => (bool) ($summaries->get((int) $slot->subject_id)['completed'] ?? false),
         ])->all();
     }
 
     /**
-     * @return array<int, array{subject: Subject, expected_sessions: int, present: int, absent: int, marked_sessions: int, remaining_sessions: int, rate: float|null, completed: bool}>
+     * @return array<int, array{subject: Subject, expected_sessions: int, present: int, absent: int, marked_sessions: int, unmarked_sessions: int, rate: float|null}>
      */
     public function getSummariesProperty(): array
     {
