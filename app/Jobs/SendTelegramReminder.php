@@ -44,7 +44,7 @@ class SendTelegramReminder implements ShouldBeUnique, ShouldQueue
         $actions = $delivery->attendanceActions->keyBy('status');
 
         if ($account === null || $account->disabled_at !== null || ! $account->reminders_enabled
-            || $slot === null || $subject === null
+            || $slot === null || $subject === null || $subject->syllabus_completed
             || $delivery->session_date === null
             || ! $slot->occursOn($delivery->session_date)
             || (int) $delivery->user_id !== (int) $account->user_id

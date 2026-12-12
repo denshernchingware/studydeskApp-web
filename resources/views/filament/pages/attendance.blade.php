@@ -54,7 +54,7 @@
                         $slot = $session['slot'];
                         $record = $session['record'];
                         $status = $record?->status?->value;
-                        $disabled = ($session['completed'] && $record === null) || $this->selectedDate > today(config('app.timezone'))->toDateString();
+                        $disabled = $slot->subject->syllabus_completed || ($session['completed'] && $record === null) || $this->selectedDate > today(config('app.timezone'))->toDateString();
                     @endphp
 
                     <article class="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900 lg:flex-row lg:items-center lg:justify-between">
@@ -64,7 +64,9 @@
                                 @if ($slot->subject->code)
                                     <span class="text-sm text-gray-500 dark:text-gray-400">{{ $slot->subject->code }}</span>
                                 @endif
-                                @if ($session['completed'])
+                                @if ($slot->subject->syllabus_completed)
+                                    <span class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-400/10 dark:text-success-300">Syllabus complete (marking disabled)</span>
+                                @elseif ($session['completed'])
                                     <span class="rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-700 dark:bg-success-400/10 dark:text-success-300">Present target reached · existing marks can still be edited</span>
                                 @endif
                             </div>

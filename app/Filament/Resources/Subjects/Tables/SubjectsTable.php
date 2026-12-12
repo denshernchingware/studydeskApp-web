@@ -8,6 +8,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +31,11 @@ class SubjectsTable
                 TextColumn::make('color')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => ucfirst($state)),
+                ToggleColumn::make('syllabus_completed')
+                    ->label('Syllabus complete')
+                    ->authorize('update')
+                    ->onColor('success')
+                    ->tooltip('Turn on to disable attendance marking for this subject. Turn off to re-enable marking.'),
                 TextColumn::make('required_sessions')
                     ->label('Required sessions')
                     ->sortable(),

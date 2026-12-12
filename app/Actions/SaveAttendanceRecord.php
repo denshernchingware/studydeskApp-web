@@ -94,6 +94,12 @@ class SaveAttendanceRecord
                 ]);
             }
 
+            if ($subject->syllabus_completed) {
+                throw ValidationException::withMessages([
+                    'selectedDate' => 'Attendance marking is disabled because this syllabus is complete.',
+                ]);
+            }
+
             if ($date->lt($semester->starts_on->startOfDay()) || $date->gt($semester->ends_on->startOfDay())) {
                 throw ValidationException::withMessages([
                     'selectedDate' => 'Choose a date inside the selected semester.',

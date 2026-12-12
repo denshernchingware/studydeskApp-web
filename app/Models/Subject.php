@@ -50,6 +50,7 @@ class Subject extends Model
     {
         return [
             'required_sessions' => 'integer',
+            'syllabus_completed' => 'boolean',
         ];
     }
 }

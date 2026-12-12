@@ -33,6 +33,7 @@ class DispatchDueTelegramReminders
             ->join('semesters', 'semesters.id', '=', 'subjects.semester_id')
             ->whereColumn('users.id', 'timetable_slots.user_id')
             ->whereColumn('subjects.user_id', 'timetable_slots.user_id')
+            ->where('subjects.syllabus_completed', false)
             ->whereColumn('users.active_semester_id', 'subjects.semester_id')
             ->whereDate('users.study_start_date', '<=', $sessionDate)
             ->whereDate('semesters.starts_on', '<=', $sessionDate)
