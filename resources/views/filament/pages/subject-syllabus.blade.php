@@ -3,7 +3,7 @@
 
     <x-filament::section heading="Syllabus tracker">
         <div class="space-y-5">
-            <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+            <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p class="text-sm">Subject progress</p>
                 <p class="text-xl font-semibold">
                     {{ $syllabus['percent'] === null ? 'No topics yet' : $syllabus['percent'].'%' }}
@@ -12,7 +12,7 @@
             </div>
 
             @foreach ($syllabus['units'] as $unit)
-                <div class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                <div class="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                     <h3 class="font-semibold">{{ $unit['title'] }} · {{ $unit['percent'] }}%</h3>
                     <p class="text-sm">{{ $unit['completed'] }} of {{ $unit['total'] }} topics complete</p>
                     @foreach ($unit['topics'] as $topic)
@@ -40,7 +40,7 @@
                 <p class="text-sm">Paste syllabus text or upload a UTF-8 .txt file. Create AI preview sends that text to the configured AI provider. Nothing is saved until you approve the draft.</p>
                 <label class="grid gap-1 text-sm">
                     Syllabus text
-                    <textarea wire:model="syllabusText" rows="6" class="rounded border border-gray-300 p-2 dark:border-gray-700 dark:bg-gray-900"></textarea>
+                    <textarea wire:model="syllabusText" rows="6" class="block w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"></textarea>
                 </label>
                 <label class="grid gap-1 text-sm">
                     Or attach a .txt file (up to 32 KB)
@@ -56,7 +56,7 @@
                 <label class="grid gap-1 text-sm">
                     Review or edit draft
                     <span>Use a line starting with <code># </code> for each unit and <code>- </code> for each topic. Existing checkmarks are kept. A renamed entry is added as new; old entries are not deleted.</span>
-                    <textarea wire:model.live.blur="syllabusDraft" rows="10" class="rounded border border-gray-300 p-2 dark:border-gray-700 dark:bg-gray-900"
+                    <textarea wire:model.live.blur="syllabusDraft" rows="10" class="block w-full rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700 dark:bg-gray-900"
                         placeholder="# Unit I: Statistics&#10;- Types of data&#10;- Charts and graphs"></textarea>
                 </label>
                 @error('syllabusDraft') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
