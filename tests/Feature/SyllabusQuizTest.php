@@ -11,6 +11,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -19,8 +20,8 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     config(['ai.providers.groq.key' => 'test-classifier-key']);
-    \Illuminate\Support\Facades\Http::fake([
-        'https://api.groq.com/openai/v1/chat/completions' => \Illuminate\Support\Facades\Http::response(['choices' => [['message' => ['content' => '0.001']]]]),
+    Http::fake([
+        'https://api.groq.com/openai/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => '0.001']]]]),
     ]);
     $this->quizUser = User::factory()->create();
     $this->quizSemester = Semester::factory()->for($this->quizUser)->create();
@@ -104,4 +105,66 @@ it('allows 25 questions and rejects larger quizzes before creating any extra att
     expect(QuizAttempt::count())->toBe(0);
     expect($quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 25, 'recall', false)->questions)
         ->toHaveCount(25);
+});
+
+function blankQuizFixture(int $topicId): array
+{
+    return ['questions' => array_map(fn (int $n): array => [
+        'topic_id' => $topicId, 'before_blank' => "Practice item {$n}: The missing term is", 'after_blank' => '.',
+        'accepted_answers' => ['Conditional probability', 'CV-Alternative'],
+        'explanation' => 'Blank quiz explanation '.$n,
+    ], range(1, 5))];
+}
+
+it('grades typed answers and shows accepted answers only after score review', function (): void {
+    $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
+    GenerateSyllabusQuiz::fake([blankQuizFixture($this->topics['Conditional probability'])]);
+
+    $ui = Livewire::test(Quizzes::class)->assertSee('Question format')->assertSee('Fill in the blank')
+        ->set('subjectId', $this->quizSubject->id)->set('units', [(string) $unit->id])
+        ->set('format', QuizAttempt::FILL_IN_THE_BLANK)->call('generate')
+        ->assertHasNoErrors()->assertSee('Type an answer for each blank.')->assertSee('Practice item 5')
+        ->assertSee('The missing term is ____.')->assertDontSee('CV-Alternative')->assertDontSee('Blank quiz explanation');
+
+    $attempt = QuizAttempt::sole();
+    $answers = [' CONDITIONAL   PROBABILITY ', 'cv-alternative', 'Conditional probability extra', 'conditional probability', '   '];
+    $ui->set('answers', $answers)->call('submitQuiz')->assertHasErrors('answers');
+    expect($attempt->fresh()->submitted_at)->toBeNull();
+    $answers[4] = 'Wrong';
+    $ui->set('answers', $answers)->call('submitQuiz')->assertHasNoErrors()->assertSee('Score: 3 / 5')
+        ->assertDontSee('CV-Alternative')->assertDontSee('Blank quiz explanation')
+        ->call('revealAnswers')->assertSee('CV-Alternative')->assertSee('Blank quiz explanation 1')->assertSee('Needs review')
+        ->call('newQuiz')->call('openAttempt', $attempt->id)->assertSee('Score: 3 / 5');
+
+    expect($attempt->fresh()->format())->toBe(QuizAttempt::FILL_IN_THE_BLANK)
+        ->and($attempt->fresh()->answers[0])->toBe('CONDITIONAL PROBABILITY');
+});
+
+it('does not save AI questions with an invalid blank or an invalid format', function (): void {
+    $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
+    $fixture = blankQuizFixture($this->topics['Conditional probability']);
+    $fixture['questions'][4]['before_blank'] = 'This includes an extra blank ____ and';
+    GenerateSyllabusQuiz::fake([$fixture, $fixture]);
+
+    $quiz = app(RunSyllabusQuiz::class);
+    expect(fn () => $quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 5, 'recall', false, 'essay'))
+        ->toThrow(ValidationException::class);
+    expect(fn () => $quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 5, 'recall', false, QuizAttempt::FILL_IN_THE_BLANK))
+        ->toThrow(ValidationException::class);
+    expect(QuizAttempt::count())->toBe(0);
+});
+
+it('retries one malformed batch and saves only the repaired quiz', function (): void {
+    $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
+    $good = blankQuizFixture($this->topics['Conditional probability']);
+    $bad = $good;
+    $bad['questions'][4]['before_blank'] = '';
+    $bad['questions'][4]['after_blank'] = '';
+    GenerateSyllabusQuiz::fake([$bad, $good]);
+
+    $attempt = app(RunSyllabusQuiz::class)->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 5, 'recall', false, QuizAttempt::FILL_IN_THE_BLANK);
+
+    expect(QuizAttempt::count())->toBe(1)
+        ->and($attempt->questions[4]['prompt'])->toBe('Practice item 5: The missing term is ____.')
+        ->and($attempt->questions[4])->not->toHaveKey('before_blank');
 });

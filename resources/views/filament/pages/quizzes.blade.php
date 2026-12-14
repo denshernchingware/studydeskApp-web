@@ -70,6 +70,15 @@
                         </div>
                         @error('count') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
                         @error('level') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
+                        <label class="grid gap-2">
+                            <span class="font-medium">Question format</span>
+                            <x-filament::input.wrapper>
+                                <x-filament::input.select wire:model="format">
+                                    @foreach ($formats as $key => $name)<option value="{{ $key }}">{{ $name }}</option>@endforeach
+                                </x-filament::input.select>
+                            </x-filament::input.wrapper>
+                        </label>
+                        @error('format') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
                         <label class="flex items-center gap-2">
                             <input type="checkbox" class="fi-checkbox-input" wire:model="focusMisses">
                             Prioritize topics I missed in recent quizzes
@@ -111,7 +120,7 @@
         @else
             <x-filament::section :heading="$attempt->subject->name" :description="$levels[$attempt->level].' · '.count($questions).' questions'">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <p class="font-semibold" aria-live="polite">{{ $submitted ? 'Score: '.$attempt->score.' / '.count($questions) : 'Choose one answer per question.' }}</p>
+                    <p class="font-semibold" aria-live="polite">{{ $submitted ? 'Score: '.$attempt->score.' / '.count($questions) : ($fillBlank ? 'Type an answer for each blank.' : 'Choose one answer per question.') }}</p>
                     <x-filament::button color="gray" wire:click="newQuiz" type="button">New quiz</x-filament::button>
                 </div>
                 <form wire:submit="submitQuiz" class="grid gap-4" wire:key="quiz-attempt-{{ $attempt->id }}">
@@ -119,20 +128,34 @@
                         <fieldset class="min-w-0 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                             <legend class="px-2 font-semibold">Question {{ $i + 1 }}</legend>
                             <p class="mb-3 whitespace-pre-line">{{ $q['prompt'] }}</p>
-                            <div class="grid gap-2">
-                                @foreach ($q['options'] as $j => $option)
-                                    @if ($submitted)
-                                        <p>{{ chr(65 + $j) }}. {{ $option }}{{ $j === $q['correct_index'] ? ' (Correct answer)' : '' }}{{ $j === $answers[$i] ? ' (Your answer)' : '' }}</p>
-                                    @else
-                                        <label class="flex items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-                                            <input type="radio" class="mt-1" wire:model="answers.{{ $i }}" name="quiz-answer-{{ $i }}" value="{{ $j }}">
-                                            <span>{{ $option }}</span>
-                                        </label>
-                                    @endif
-                                @endforeach
-                            </div>
+                            @if ($fillBlank)
+                                @if ($submitted)
+                                    <p>Your answer: {{ $answers[$i] }}</p>
+                                    <p>Accepted answers: {{ implode('; ', $q['accepted_answers']) }}</p>
+                                @else
+                                    <label class="grid gap-2">
+                                        <span>Your answer</span>
+                                        <x-filament::input.wrapper>
+                                            <x-filament::input type="text" wire:model="answers.{{ $i }}" maxlength="200" autocomplete="off" required />
+                                        </x-filament::input.wrapper>
+                                    </label>
+                                @endif
+                            @else
+                                <div class="grid gap-2">
+                                    @foreach ($q['options'] as $j => $option)
+                                        @if ($submitted)
+                                            <p>{{ chr(65 + $j) }}. {{ $option }}{{ $j === $q['correct_index'] ? ' (Correct answer)' : '' }}{{ $j === $answers[$i] ? ' (Your answer)' : '' }}</p>
+                                        @else
+                                            <label class="flex items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                                                <input type="radio" class="mt-1" wire:model="answers.{{ $i }}" name="quiz-answer-{{ $i }}" value="{{ $j }}">
+                                                <span>{{ $option }}</span>
+                                            </label>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @endif
                             @if ($submitted)
-                                <p class="mt-3 font-semibold">{{ $answers[$i] === $q['correct_index'] ? 'Correct' : 'Needs review' }} · {{ $q['unit_title'] }} / {{ $q['topic_title'] }}</p>
+                                <p class="mt-3 font-semibold">{{ \App\Models\QuizAttempt::isCorrect($q, $answers[$i]) ? 'Correct' : 'Needs review' }} · {{ $q['unit_title'] }} / {{ $q['topic_title'] }}</p>
                                 <p class="mt-1">{{ $q['explanation'] }}</p>
                             @endif
                         </fieldset>
@@ -148,7 +171,7 @@
             <ul class="grid gap-2">
                 @forelse ($history as $entry)
                     <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-                        <span>{{ $entry->subject->name }} · {{ $levels[$entry->level] }} · {{ $entry->submitted_at ? $entry->score.'/'.count($entry->questions) : 'Not submitted' }} · {{ $entry->created_at->format('d M H:i') }}</span>
+                        <span>{{ $entry->subject->name }} · {{ $formats[$entry->format()] }} · {{ $levels[$entry->level] }} · {{ $entry->submitted_at ? $entry->score.'/'.count($entry->questions) : 'Not submitted' }} · {{ $entry->created_at->format('d M H:i') }}</span>
                         <x-filament::button color="gray" size="sm" type="button" wire:click="openAttempt({{ $entry->id }})">{{ $entry->submitted_at ? 'Review' : 'Open quiz' }}</x-filament::button>
                     </li>
                 @empty

@@ -32,6 +32,8 @@ class Quizzes extends Page
 
     public string $level = 'recall';
 
+    public string $format = QuizAttempt::MULTIPLE_CHOICE;
+
     public bool $focusMisses = false;
 
     public array $answers = [];
@@ -59,7 +61,7 @@ class Quizzes extends Page
         if ($this->attemptId !== null) {
             return;
         }
-        $attempt = $quiz->generate($this->owner(), $this->subjectId, $this->units, $this->count, $this->level, $this->focusMisses);
+        $attempt = $quiz->generate($this->owner(), $this->subjectId, $this->units, $this->count, $this->level, $this->focusMisses, $this->format);
         $this->openAttempt($attempt->id, $quiz);
     }
 
@@ -100,13 +102,14 @@ class Quizzes extends Page
         $attempt = $this->attemptId !== null ? app(RunSyllabusQuiz::class)->find($owner, $this->attemptId) : null;
         $submitted = $attempt?->submitted_at !== null;
         $questions = array_map(fn (array $q): array => $submitted && ! $this->showScore ? $q : [
-            'prompt' => $q['prompt'], 'options' => $q['options'],
+            'prompt' => $q['prompt'], 'type' => $q['type'] ?? QuizAttempt::MULTIPLE_CHOICE, 'options' => $q['options'] ?? [],
         ], $attempt?->questions ?? []);
 
         return [
             'subjects' => $subjects,
             'availableUnits' => $subject?->syllabusUnits()->whereHas('topics')->get(['id', 'title']) ?? collect(),
-            'levels' => RunSyllabusQuiz::LEVELS, 'counts' => RunSyllabusQuiz::COUNTS,
+            'levels' => RunSyllabusQuiz::LEVELS, 'counts' => RunSyllabusQuiz::COUNTS, 'formats' => RunSyllabusQuiz::FORMATS,
+            'fillBlank' => $attempt?->format() === QuizAttempt::FILL_IN_THE_BLANK,
             'attempt' => $attempt, 'submitted' => $submitted, 'questions' => $questions,
             'history' => QuizAttempt::query()->where('user_id', $owner->id)->with('subject:id,name')->latest('id')->limit(20)->get(),
         ];
