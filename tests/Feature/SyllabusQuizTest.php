@@ -192,8 +192,9 @@ it('marks typed reasoning by meaning and reveals the saved feedback only after r
     $answers = array_fill(0, 5, 'One event does not affect the odds of the other when independent; exclusive events never happen at the same time.');
     $answers[2] = 'Independence means the events cannot happen together.';
     $ui->set('answers', $answers)->call('submitQuiz')->assertHasNoErrors()
-        ->assertSee('Score: 4 / 5')->assertDontSee('The distinction was reversed.')
-        ->call('revealAnswers')->assertSee('Incorrect')->assertSee('The distinction was reversed.')->assertSee('Reference distinction');
+        ->assertSee('Score: 4 / 5')->assertDontSee('AI reference answer')->assertDontSee('The distinction was reversed.')
+        ->call('revealAnswers')->assertSeeInOrder(['Question 1', 'How do you distinguish', 'Your answer', 'AI reference answer', 'AI feedback'])
+        ->assertSee('Incorrect')->assertSee('The distinction was reversed.')->assertSee('Reference distinction');
 
     $attempt = QuizAttempt::sole();
     expect($attempt->format())->toBe(QuizAttempt::REASONING)

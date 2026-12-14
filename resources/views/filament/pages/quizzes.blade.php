@@ -17,6 +17,25 @@
         }
         @keyframes sd-quiz-score-enter { from { opacity: 0; transform: translateY(10px) scale(.96); } }
         @keyframes sd-quiz-score-fill { from { stroke-dasharray: 0 100; } }
+        .sd-quiz-review { --review-line: #e2ddeb; --review-panel: #faf9fd; --review-answer: #f4f0ff; --review-muted: #575166; display: grid; gap: 1rem; }
+        .dark .sd-quiz-review { --review-line: #3c3649; --review-panel: #211e28; --review-answer: #29223b; --review-muted: #c8bfd5; }
+        .sd-quiz-review__card { min-width: 0; border: 1px solid var(--review-line); border-radius: 1rem; overflow: hidden; }
+        .sd-quiz-review__head { padding: 1rem 1.25rem; background: var(--review-panel); display: grid; gap: .5rem; }
+        .sd-quiz-review__meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+        .sd-quiz-review__number, .sd-quiz-review__label { font-size: .82rem; font-weight: 700; letter-spacing: .015em; }
+        .sd-quiz-review__topic { font-size: .8125rem; color: var(--review-muted); }
+        .sd-quiz-review__prompt { font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+        .sd-quiz-review__body { border-top: 1px solid var(--review-line); display: grid; gap: .75rem; padding: 1rem 1.25rem; }
+        .sd-quiz-review__compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+        .sd-quiz-review__answer { min-width: 0; border: 1px solid var(--review-line); background: var(--review-panel); border-radius: .65rem; padding: .85rem 1rem; }
+        .sd-quiz-review__answer--reference { background: var(--review-answer); }
+        .sd-quiz-review__label { color: var(--review-muted); margin-bottom: .35rem; }
+        .sd-quiz-review__copy { line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+        .sd-quiz-review__feedback { padding: .7rem .9rem; border-inline-start: 2px solid #8d77d5; }
+        @media (max-width: 740px) {
+            .sd-quiz-review__compare { grid-template-columns: minmax(0, 1fr); }
+            .sd-quiz-review__head, .sd-quiz-review__body { padding: .85rem; }
+        }
     </style>
     <div class="grid gap-6">
         @if ($attempt === null)
@@ -97,7 +116,9 @@
                 <p>Your answers are saved.</p>
             </x-filament::section>
 
-            @php($percent = (int) round($attempt->score / max(1, count($questions)) * 100))
+            @php
+                $percent = (int) round($attempt->score / max(1, count($questions)) * 100);
+            @endphp
             <dialog wire:key="quiz-score-{{ $attempt->id }}" x-data x-init="if (!$el.open) $el.showModal()"
                 x-on:cancel.prevent aria-labelledby="quiz-score-heading" aria-describedby="quiz-score-value"
                 class="sd-quiz-score">
@@ -124,53 +145,73 @@
                     <p class="font-semibold" aria-live="polite">{{ $submitted ? 'Score: '.$attempt->score.' / '.count($questions) : ($reasoning ? 'Explain each answer in your own words. AI grades the meaning.' : ($fillBlank ? 'Type an answer for each blank.' : 'Choose one answer per question.')) }}</p>
                     <x-filament::button color="gray" wire:click="newQuiz" type="button">New quiz</x-filament::button>
                 </div>
-                <form wire:submit="submitQuiz" class="grid gap-4" wire:key="quiz-attempt-{{ $attempt->id }}">
-                    @foreach ($questions as $i => $q)
-                        <fieldset class="min-w-0 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                            <legend class="px-2 font-semibold">Question {{ $i + 1 }}</legend>
-                            <p class="mb-3 whitespace-pre-line">{{ $q['prompt'] }}</p>
-                            @if ($fillBlank || $reasoning)
-                                @if ($submitted)
-                                    <p>Your answer: {{ $answers[$i] }}</p>
-                                    @if ($reasoning)
-                                        <p>AI feedback: {{ $q['grade']['feedback'] }}</p>
-                                    @else
-                                        <p>Accepted answers: {{ implode('; ', $q['accepted_answers']) }}</p>
-                                    @endif
-                                @elseif ($reasoning)
+                @if ($submitted)
+                    <div class="sd-quiz-review" wire:key="quiz-review-{{ $attempt->id }}">
+                        @foreach ($questions as $i => $q)
+                            @php
+                                $answer = $answers[$i] ?? null;
+                                $correct = \App\Models\QuizAttempt::isCorrect($q, $answer);
+                            @endphp
+                            <article class="sd-quiz-review__card" aria-labelledby="quiz-question-{{ $i }}">
+                                <header class="sd-quiz-review__head">
+                                    <div class="sd-quiz-review__meta">
+                                        <h3 class="sd-quiz-review__number" id="quiz-question-{{ $i }}">Question {{ $i + 1 }}</h3>
+                                        <x-filament::badge :color="$correct ? 'success' : 'danger'">
+                                            {{ $correct ? 'Correct' : ($reasoning ? 'Incorrect' : 'Needs review') }}
+                                        </x-filament::badge>
+                                    </div>
+                                    <p class="sd-quiz-review__prompt">{{ $q['prompt'] }}</p>
+                                    <p class="sd-quiz-review__topic">{{ $q['unit_title'] }} / {{ $q['topic_title'] }}</p>
+                                </header>
+                                <div class="sd-quiz-review__body">
+                                    <div class="sd-quiz-review__compare">
+                                        <section class="sd-quiz-review__answer">
+                                            <h4 class="sd-quiz-review__label">Your answer</h4>
+                                            <p class="sd-quiz-review__copy">{{ ($reasoning || $fillBlank) ? ($answer ?? 'Not answered') : ($q['options'][$answer] ?? 'Not answered') }}</p>
+                                        </section>
+                                        <section class="sd-quiz-review__answer sd-quiz-review__answer--reference">
+                                            <h4 class="sd-quiz-review__label">{{ $reasoning ? 'AI reference answer' : ($fillBlank ? 'Accepted answers' : 'Correct answer') }}</h4>
+                                            <p class="sd-quiz-review__copy">{{ $reasoning ? $q['explanation'] : ($fillBlank ? implode('; ', $q['accepted_answers']) : $q['options'][$q['correct_index']]) }}</p>
+                                        </section>
+                                    </div>
+                                    <section class="sd-quiz-review__feedback">
+                                        <h4 class="sd-quiz-review__label">{{ $reasoning ? 'AI feedback' : 'Explanation' }}</h4>
+                                        <p class="sd-quiz-review__copy">{{ $reasoning ? $q['grade']['feedback'] : $q['explanation'] }}</p>
+                                    </section>
+                                </div>
+                            </article>
+                        @endforeach
+                    </div>
+                @else
+                    <form wire:submit="submitQuiz" class="grid gap-4" wire:key="quiz-attempt-{{ $attempt->id }}">
+                        @foreach ($questions as $i => $q)
+                            <fieldset class="min-w-0 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                                <legend class="px-2 font-semibold">Question {{ $i + 1 }}</legend>
+                                <p class="mb-3 whitespace-pre-line">{{ $q['prompt'] }}</p>
+                                @if ($reasoning)
                                     <label class="grid gap-2">
                                         <span>Your answer</span>
                                         <textarea class="fi-input rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700" rows="3" maxlength="600" wire:model="answers.{{ $i }}" required></textarea>
                                     </label>
-                                @else
+                                @elseif ($fillBlank)
                                     <label class="grid gap-2">
                                         <span>Your answer</span>
                                         <x-filament::input.wrapper>
                                             <x-filament::input type="text" wire:model="answers.{{ $i }}" maxlength="200" autocomplete="off" required />
                                         </x-filament::input.wrapper>
                                     </label>
-                                @endif
-                            @else
-                                <div class="grid gap-2">
-                                    @foreach ($q['options'] as $j => $option)
-                                        @if ($submitted)
-                                            <p>{{ chr(65 + $j) }}. {{ $option }}{{ $j === $q['correct_index'] ? ' (Correct answer)' : '' }}{{ $j === $answers[$i] ? ' (Your answer)' : '' }}</p>
-                                        @else
+                                @else
+                                    <div class="grid gap-2">
+                                        @foreach ($q['options'] as $j => $option)
                                             <label class="flex items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
                                                 <input type="radio" class="mt-1" wire:model="answers.{{ $i }}" name="quiz-answer-{{ $i }}" value="{{ $j }}">
                                                 <span>{{ $option }}</span>
                                             </label>
-                                        @endif
-                                    @endforeach
-                                </div>
-                            @endif
-                            @if ($submitted)
-                                <p class="mt-3 font-semibold">{{ \App\Models\QuizAttempt::isCorrect($q, $answers[$i]) ? 'Correct' : ($reasoning ? 'Incorrect' : 'Needs review') }} · {{ $q['unit_title'] }} / {{ $q['topic_title'] }}</p>
-                                <p class="mt-1">@if ($reasoning) Reference answer: @endif{{ $q['explanation'] }}</p>
-                            @endif
-                        </fieldset>
-                    @endforeach
-                    @unless ($submitted)
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </fieldset>
+                        @endforeach
                         @error('answers') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
                         <div>
                             <x-filament::button type="submit" wire:loading.attr="disabled" wire:target="submitQuiz">Submit answers</x-filament::button>
@@ -178,8 +219,8 @@
                                 <p wire:loading wire:target="submitQuiz" role="status">AI is grading your answers.</p>
                             @endif
                         </div>
-                    @endunless
-                </form>
+                    </form>
+                @endif
             </x-filament::section>
         @endif
         <x-filament::section heading="Recent quizzes">
