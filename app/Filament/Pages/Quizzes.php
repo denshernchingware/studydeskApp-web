@@ -109,7 +109,9 @@ class Quizzes extends Page
             'subjects' => $subjects,
             'availableUnits' => $subject?->syllabusUnits()->whereHas('topics')->get(['id', 'title']) ?? collect(),
             'levels' => RunSyllabusQuiz::LEVELS, 'counts' => RunSyllabusQuiz::COUNTS, 'formats' => RunSyllabusQuiz::FORMATS,
+            'formatLabels' => RunSyllabusQuiz::FORMATS + [QuizAttempt::FILL_IN_THE_BLANK => 'Fill in the blank'],
             'fillBlank' => $attempt?->format() === QuizAttempt::FILL_IN_THE_BLANK,
+            'reasoning' => $attempt?->format() === QuizAttempt::REASONING,
             'attempt' => $attempt, 'submitted' => $submitted, 'questions' => $questions,
             'history' => QuizAttempt::query()->where('user_id', $owner->id)->with('subject:id,name')->latest('id')->limit(20)->get(),
         ];

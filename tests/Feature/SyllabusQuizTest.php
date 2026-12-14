@@ -3,6 +3,7 @@
 use App\Actions\ManageSubjectSyllabus;
 use App\Actions\RunSyllabusQuiz;
 use App\Ai\Agents\GenerateSyllabusQuiz;
+use App\Ai\Agents\GradeQuizReasoning;
 use App\Filament\Pages\Quizzes;
 use App\Models\QuizAttempt;
 use App\Models\Semester;
@@ -120,7 +121,7 @@ it('grades typed answers and shows accepted answers only after score review', fu
     $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
     GenerateSyllabusQuiz::fake([blankQuizFixture($this->topics['Conditional probability'])]);
 
-    $ui = Livewire::test(Quizzes::class)->assertSee('Question format')->assertSee('Fill in the blank')
+    $ui = Livewire::test(Quizzes::class)->assertSee('Question format')->assertSee('Short answer (AI graded)')
         ->set('subjectId', $this->quizSubject->id)->set('units', [(string) $unit->id])
         ->set('format', QuizAttempt::FILL_IN_THE_BLANK)->call('generate')
         ->assertHasNoErrors()->assertSee('Type an answer for each blank.')->assertSee('Practice item 5')
@@ -167,4 +168,49 @@ it('retries one malformed batch and saves only the repaired quiz', function (): 
     expect(QuizAttempt::count())->toBe(1)
         ->and($attempt->questions[4]['prompt'])->toBe('Practice item 5: The missing term is ____.')
         ->and($attempt->questions[4])->not->toHaveKey('before_blank');
+});
+
+function reasoningQuizFixture(int $topicId): array
+{
+    return ['questions' => array_map(fn (int $n): array => [
+        'topic_id' => $topicId,
+        'prompt' => "Scenario {$n}: How do you distinguish independent and mutually exclusive events?",
+        'explanation' => 'Reference distinction: independence leaves probability unchanged; mutually exclusive events cannot occur together.',
+    ], range(1, 5))];
+}
+
+it('marks typed reasoning by meaning and reveals the saved feedback only after review', function (): void {
+    $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
+    GenerateSyllabusQuiz::fake([reasoningQuizFixture($this->topics['Conditional probability'])]);
+    GradeQuizReasoning::fake([['grades' => array_map(fn (int $index): array => [
+        'index' => $index, 'correct' => $index !== 2, 'feedback' => $index === 2 ? 'The distinction was reversed.' : 'Both ideas were explained.',
+    ], [4, 2, 3, 0, 1])]]);
+
+    $ui = Livewire::test(Quizzes::class)->set('subjectId', $this->quizSubject->id)->set('units', [(string) $unit->id])
+        ->set('format', QuizAttempt::REASONING)->set('level', 'reason')->call('generate')->assertHasNoErrors()
+        ->assertSee('How do you distinguish')->assertDontSee('Reference distinction');
+    $answers = array_fill(0, 5, 'One event does not affect the odds of the other when independent; exclusive events never happen at the same time.');
+    $answers[2] = 'Independence means the events cannot happen together.';
+    $ui->set('answers', $answers)->call('submitQuiz')->assertHasNoErrors()
+        ->assertSee('Score: 4 / 5')->assertDontSee('The distinction was reversed.')
+        ->call('revealAnswers')->assertSee('Incorrect')->assertSee('The distinction was reversed.')->assertSee('Reference distinction');
+
+    $attempt = QuizAttempt::sole();
+    expect($attempt->format())->toBe(QuizAttempt::REASONING)
+        ->and($attempt->questions[2]['grade']['correct'])->toBeFalse()
+        ->and($attempt->answers)->toBe($answers);
+    expect(app(RunSyllabusQuiz::class)->submit($this->quizUser, $attempt->id, [])->score)->toBe(4);
+});
+
+it('does not save an incomplete grading response and allows retrying the answers', function (): void {
+    $unit = $this->quizSubject->syllabusUnits()->where('title', 'Probability')->sole();
+    GenerateSyllabusQuiz::fake([reasoningQuizFixture($this->topics['Conditional probability'])]);
+    GradeQuizReasoning::fake([['grades' => [['index' => 0, 'correct' => true, 'feedback' => 'Valid.']]]]);
+    $quiz = app(RunSyllabusQuiz::class);
+    $attempt = $quiz->generate($this->quizUser, $this->quizSubject->id, [$unit->id], 5, 'recall', false, QuizAttempt::REASONING);
+    expect(fn () => $quiz->submit($this->quizUser, $attempt->id, array_fill(0, 5, 'An attempted explanation.')))
+        ->toThrow(ValidationException::class);
+    expect($attempt->fresh()->submitted_at)->toBeNull()
+        ->and($attempt->fresh()->score)->toBeNull()
+        ->and($attempt->fresh()->questions[0])->not->toHaveKey('grade');
 });

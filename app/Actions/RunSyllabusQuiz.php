@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Ai\Agents\GenerateSyllabusQuiz;
+use App\Ai\Agents\GradeQuizReasoning;
 use App\Models\QuizAttempt;
 use App\Models\Subject;
 use App\Models\User;
@@ -23,7 +24,7 @@ class RunSyllabusQuiz
 
     public const FORMATS = [
         QuizAttempt::MULTIPLE_CHOICE => 'Multiple choice',
-        QuizAttempt::FILL_IN_THE_BLANK => 'Fill in the blank',
+        QuizAttempt::REASONING => 'Short answer (AI graded)',
     ];
 
     public function generate(User $user, int $subjectId, array $units, int $count, string $level, bool $focusMisses, string $format = QuizAttempt::MULTIPLE_CHOICE): QuizAttempt
@@ -31,7 +32,7 @@ class RunSyllabusQuiz
         Validator::make(compact('count', 'level', 'units', 'format'), [
             'count' => ['required', 'integer', 'max:25', Rule::in(self::COUNTS)],
             'level' => ['required', 'in:recall,apply,reason'],
-            'format' => ['required', Rule::in(array_keys(self::FORMATS))],
+            'format' => ['required', Rule::in([...array_keys(self::FORMATS), QuizAttempt::FILL_IN_THE_BLANK])],
             'units' => ['array', 'max:25'],
             'units.*' => ['required', 'integer', 'distinct'],
         ])->validate();
@@ -75,11 +76,13 @@ class RunSyllabusQuiz
             $selectedTopicText = $topics->only(array_unique($selected))->values()->map(fn (array $topic) => $topic['unit']."\n".$topic['title']);
             app(ScreenStudyDeskAiInput::class)->requireAllowed('generation', 'syllabus_quiz', (int) $user->id, $subject->name, ...$selectedTopicText->all());
 
+            $reasoning = $format === QuizAttempt::REASONING;
             $fillBlank = $format === QuizAttempt::FILL_IN_THE_BLANK;
+            $typed = $reasoning || $fillBlank;
             $questions = [];
             $usedPrompts = [];
             $stems = [];
-            $canRetry = $fillBlank;
+            $canRetry = $typed;
             // Large structured generation can be rejected by the provider. Build the full
             // quiz from smaller batches, and save nothing unless every batch is valid.
             $batches = array_chunk($selected, 5);
@@ -92,16 +95,16 @@ class RunSyllabusQuiz
                     'syllabus_topics' => $topics->only(array_unique($batch))->values()->all(),
                     'avoid_repeating_questions' => array_slice($usedPrompts, -8),
                 ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-                $data = $this->requestBatch($prompt, count($batch), $fillBlank);
+                $data = $this->requestBatch($prompt, count($batch), $fillBlank, $reasoning);
                 try {
-                    $batchQuestions = $this->validateBatch($data, $batch, $fillBlank, $stems);
+                    $batchQuestions = $this->validateBatch($data, $batch, $fillBlank, $reasoning, $stems);
                 } catch (ValidationException $exception) {
                     if (! $canRetry) {
                         throw $exception;
                     }
                     $canRetry = false;
-                    $data = $this->requestBatch($prompt, count($batch), $fillBlank);
-                    $batchQuestions = $this->validateBatch($data, $batch, $fillBlank, $stems);
+                    $data = $this->requestBatch($prompt, count($batch), $fillBlank, $reasoning);
+                    $batchQuestions = $this->validateBatch($data, $batch, $fillBlank, $reasoning, $stems);
                 }
                 foreach ($batchQuestions as $q) {
                     $usedPrompts[] = Str::limit($q['prompt'], 90);
@@ -112,7 +115,7 @@ class RunSyllabusQuiz
 
             foreach ($questions as &$q) {
                 $topicId = (int) $q['topic_id'];
-                if (! $fillBlank) {
+                if (! $typed) {
                     $options = collect($q['options'])->map(fn ($option) => Str::lower(Str::squish($option)));
                     if ($options->unique()->count() !== 4 || ! array_is_list($q['options'])) {
                         $this->invalidQuiz();
@@ -136,24 +139,28 @@ class RunSyllabusQuiz
         }
     }
 
-    private function requestBatch(string $prompt, int $count, bool $fillBlank): array
+    private function requestBatch(string $prompt, int $count, bool $fillBlank, bool $reasoning): array
     {
         try {
-            return GenerateSyllabusQuiz::make(questionCount: $count, fillBlank: $fillBlank)->prompt($prompt, provider: Lab::Groq,
+            return GenerateSyllabusQuiz::make(questionCount: $count, fillBlank: $fillBlank, reasoning: $reasoning)->prompt($prompt, provider: Lab::Groq,
                 model: (string) config('ai.providers.groq.models.text.default'), timeout: 20)->toArray();
         } catch (Throwable) {
             throw ValidationException::withMessages(['generation' => 'The quiz generator could not finish. Nothing was saved. Try again in a moment.']);
         }
     }
 
-    private function validateBatch(array $data, array $selected, bool $fillBlank, array $stems): array
+    private function validateBatch(array $data, array $selected, bool $fillBlank, bool $reasoning, array $stems): array
     {
         $validated = Validator::make($data, [
             'questions' => ['required', 'array', 'size:'.count($selected)],
-            'questions.*' => [$fillBlank ? 'array:topic_id,before_blank,after_blank,accepted_answers,explanation' : 'array:topic_id,prompt,options,correct_index,explanation'],
+            'questions.*' => [match (true) {
+                $reasoning => 'array:topic_id,prompt,explanation',
+                $fillBlank => 'array:topic_id,before_blank,after_blank,accepted_answers,explanation',
+                default => 'array:topic_id,prompt,options,correct_index,explanation',
+            }],
             'questions.*.topic_id' => ['required', 'integer'],
             'questions.*.explanation' => ['required', 'string', 'max:1400'],
-            ...($fillBlank ? [
+            ...($reasoning ? ['questions.*.prompt' => ['required', 'string', 'max:1200']] : ($fillBlank ? [
                 'questions.*.before_blank' => ['present', 'string', 'max:590'],
                 'questions.*.after_blank' => ['present', 'string', 'max:590'],
                 'questions.*.accepted_answers' => ['required', 'array', 'min:1', 'max:5'],
@@ -163,7 +170,7 @@ class RunSyllabusQuiz
                 'questions.*.options' => ['required', 'array', 'size:4'],
                 'questions.*.options.*' => ['required', 'string', 'max:500'],
                 'questions.*.correct_index' => ['required', 'integer', 'between:0,3'],
-            ]),
+            ])),
         ]);
         if ($validated->fails()) {
             $this->invalidQuiz();
@@ -189,6 +196,12 @@ class RunSyllabusQuiz
                 $question['prompt'] = trim($before.' ____'.(preg_match('/^[.,?!;:)]/', $after) ? '' : ' ').$after);
                 $question['type'] = QuizAttempt::FILL_IN_THE_BLANK;
                 unset($question['before_blank'], $question['after_blank']);
+            }
+            if ($reasoning) {
+                if (preg_match('/_{3,}/', $question['prompt'])) {
+                    $this->invalidQuiz();
+                }
+                $question['type'] = QuizAttempt::REASONING;
             }
             $stem = Str::lower(Str::squish($question['prompt']));
             if (isset($stems[$stem])) {
@@ -216,6 +229,10 @@ class RunSyllabusQuiz
         if (count($answers) !== count($questions)) {
             throw ValidationException::withMessages(['answers' => 'Answer every question before submitting.']);
         }
+        if ($attempt->format() === QuizAttempt::REASONING) {
+            return $this->submitReasoning($user, $attempt, $answers);
+        }
+
         $normalized = [];
         $score = 0;
         foreach ($questions as $i => $question) {
@@ -240,6 +257,99 @@ class RunSyllabusQuiz
         ]);
 
         return $this->find($user, $id);
+    }
+
+    private function submitReasoning(User $user, QuizAttempt $attempt, array $answers): QuizAttempt
+    {
+        $normalized = [];
+        foreach ($attempt->questions as $index => $question) {
+            $answer = $answers[$index] ?? null;
+            if (! is_string($answer) || ! mb_check_encoding($answer, 'UTF-8') || mb_strlen($answer) > 600
+                || strlen($answer) > 1000 || Str::squish($answer) === '') {
+                throw ValidationException::withMessages(['answers' => 'Write a short answer for every question (up to 600 characters, or fewer for some scripts).']);
+            }
+            $normalized[$index] = Str::squish($answer);
+        }
+
+        $lock = Cache::lock('grade-quiz:'.$user->id, 300);
+        if (! $lock->get()) {
+            throw ValidationException::withMessages(['answers' => 'Your quiz is already being graded.']);
+        }
+        try {
+            $attempt = $this->find($user, $attempt->id);
+            if ($attempt->submitted_at !== null) {
+                return $attempt;
+            }
+
+            $limitKey = 'grade-quiz:'.$user->id;
+            if (RateLimiter::tooManyAttempts($limitKey, 3)) {
+                throw ValidationException::withMessages(['answers' => 'Too many grading requests. Wait a minute and try again.']);
+            }
+            RateLimiter::hit($limitKey, 60);
+            app(ScreenStudyDeskAiInput::class)->requireAllowed('answers', 'syllabus_quiz_grading', (int) $user->id, ...$normalized);
+
+            $questions = $attempt->questions;
+            $score = 0;
+            foreach (array_chunk($questions, 5, true) as $batch) {
+                $items = [];
+                foreach ($batch as $index => $question) {
+                    $items[] = [
+                        'index' => $index,
+                        'question' => $question['prompt'],
+                        'reference_answer' => $question['explanation'],
+                        'student_answer' => $normalized[$index],
+                    ];
+                }
+                foreach ($this->gradeBatch($items, array_keys($batch)) as $index => $grade) {
+                    $questions[$index]['grade'] = $grade;
+                    $score += (int) $grade['correct'];
+                }
+            }
+
+            QuizAttempt::query()->where('user_id', $user->id)->whereKey($attempt->id)->whereNull('submitted_at')->update([
+                'questions' => json_encode($questions, JSON_THROW_ON_ERROR),
+                'answers' => json_encode($normalized, JSON_THROW_ON_ERROR),
+                'score' => $score,
+                'submitted_at' => now(),
+            ]);
+
+            return $this->find($user, $attempt->id);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function gradeBatch(array $items, array $indexes): array
+    {
+        $message = 'The AI could not grade every answer. Your quiz was not submitted. Try again.';
+        try {
+            $payload = json_encode(['items' => $items], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $data = GradeQuizReasoning::make(count($items))->prompt($payload, provider: Lab::Groq,
+                model: (string) config('ai.providers.groq.models.text.default'), timeout: 20)->toArray();
+        } catch (Throwable) {
+            throw ValidationException::withMessages(['answers' => $message]);
+        }
+
+        $validated = Validator::make($data, [
+            'grades' => ['required', 'array', 'size:'.count($indexes)],
+            'grades.*' => ['array:index,correct,feedback'],
+            'grades.*.index' => ['required', 'integer', 'distinct', Rule::in($indexes)],
+            'grades.*.correct' => ['required', 'boolean'],
+            'grades.*.feedback' => ['required', 'string', 'max:500'],
+        ]);
+        if ($validated->fails()) {
+            throw ValidationException::withMessages(['answers' => $message]);
+        }
+
+        $grades = [];
+        foreach ($validated->validated()['grades'] as $grade) {
+            if (! is_bool($grade['correct'])) {
+                throw ValidationException::withMessages(['answers' => $message]);
+            }
+            $grades[(int) $grade['index']] = ['correct' => $grade['correct'], 'feedback' => $grade['feedback']];
+        }
+
+        return $grades;
     }
 
     private function recentMisses(User $user, Subject $subject): array

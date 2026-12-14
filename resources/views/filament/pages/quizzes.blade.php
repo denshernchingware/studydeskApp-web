@@ -78,6 +78,7 @@
                                 </x-filament::input.select>
                             </x-filament::input.wrapper>
                         </label>
+                        <p class="text-sm">Short answers are graded by meaning, not by matching exact words.</p>
                         @error('format') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
                         <label class="flex items-center gap-2">
                             <input type="checkbox" class="fi-checkbox-input" wire:model="focusMisses">
@@ -120,7 +121,7 @@
         @else
             <x-filament::section :heading="$attempt->subject->name" :description="$levels[$attempt->level].' · '.count($questions).' questions'">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <p class="font-semibold" aria-live="polite">{{ $submitted ? 'Score: '.$attempt->score.' / '.count($questions) : ($fillBlank ? 'Type an answer for each blank.' : 'Choose one answer per question.') }}</p>
+                    <p class="font-semibold" aria-live="polite">{{ $submitted ? 'Score: '.$attempt->score.' / '.count($questions) : ($reasoning ? 'Explain each answer in your own words. AI grades the meaning.' : ($fillBlank ? 'Type an answer for each blank.' : 'Choose one answer per question.')) }}</p>
                     <x-filament::button color="gray" wire:click="newQuiz" type="button">New quiz</x-filament::button>
                 </div>
                 <form wire:submit="submitQuiz" class="grid gap-4" wire:key="quiz-attempt-{{ $attempt->id }}">
@@ -128,10 +129,19 @@
                         <fieldset class="min-w-0 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                             <legend class="px-2 font-semibold">Question {{ $i + 1 }}</legend>
                             <p class="mb-3 whitespace-pre-line">{{ $q['prompt'] }}</p>
-                            @if ($fillBlank)
+                            @if ($fillBlank || $reasoning)
                                 @if ($submitted)
                                     <p>Your answer: {{ $answers[$i] }}</p>
-                                    <p>Accepted answers: {{ implode('; ', $q['accepted_answers']) }}</p>
+                                    @if ($reasoning)
+                                        <p>AI feedback: {{ $q['grade']['feedback'] }}</p>
+                                    @else
+                                        <p>Accepted answers: {{ implode('; ', $q['accepted_answers']) }}</p>
+                                    @endif
+                                @elseif ($reasoning)
+                                    <label class="grid gap-2">
+                                        <span>Your answer</span>
+                                        <textarea class="fi-input rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-700" rows="3" maxlength="600" wire:model="answers.{{ $i }}" required></textarea>
+                                    </label>
                                 @else
                                     <label class="grid gap-2">
                                         <span>Your answer</span>
@@ -155,14 +165,19 @@
                                 </div>
                             @endif
                             @if ($submitted)
-                                <p class="mt-3 font-semibold">{{ \App\Models\QuizAttempt::isCorrect($q, $answers[$i]) ? 'Correct' : 'Needs review' }} · {{ $q['unit_title'] }} / {{ $q['topic_title'] }}</p>
-                                <p class="mt-1">{{ $q['explanation'] }}</p>
+                                <p class="mt-3 font-semibold">{{ \App\Models\QuizAttempt::isCorrect($q, $answers[$i]) ? 'Correct' : ($reasoning ? 'Incorrect' : 'Needs review') }} · {{ $q['unit_title'] }} / {{ $q['topic_title'] }}</p>
+                                <p class="mt-1">@if ($reasoning) Reference answer: @endif{{ $q['explanation'] }}</p>
                             @endif
                         </fieldset>
                     @endforeach
                     @unless ($submitted)
                         @error('answers') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
-                        <div><x-filament::button type="submit" wire:loading.attr="disabled" wire:target="submitQuiz">Submit answers</x-filament::button></div>
+                        <div>
+                            <x-filament::button type="submit" wire:loading.attr="disabled" wire:target="submitQuiz">Submit answers</x-filament::button>
+                            @if ($reasoning)
+                                <p wire:loading wire:target="submitQuiz" role="status">AI is grading your answers.</p>
+                            @endif
+                        </div>
                     @endunless
                 </form>
             </x-filament::section>
@@ -171,7 +186,7 @@
             <ul class="grid gap-2">
                 @forelse ($history as $entry)
                     <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
-                        <span>{{ $entry->subject->name }} · {{ $formats[$entry->format()] }} · {{ $levels[$entry->level] }} · {{ $entry->submitted_at ? $entry->score.'/'.count($entry->questions) : 'Not submitted' }} · {{ $entry->created_at->format('d M H:i') }}</span>
+                        <span>{{ $entry->subject->name }} · {{ $formatLabels[$entry->format()] }} · {{ $levels[$entry->level] }} · {{ $entry->submitted_at ? $entry->score.'/'.count($entry->questions) : 'Not submitted' }} · {{ $entry->created_at->format('d M H:i') }}</span>
                         <x-filament::button color="gray" size="sm" type="button" wire:click="openAttempt({{ $entry->id }})">{{ $entry->submitted_at ? 'Review' : 'Open quiz' }}</x-filament::button>
                     </li>
                 @empty
