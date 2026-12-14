@@ -8,6 +8,7 @@ use App\Ai\Tools\RecommendSubjectPriorities;
 use App\Enums\AttendanceStatus;
 use App\Filament\Pages\Attendance;
 use App\Filament\Resources\Subjects\Pages\CreateSubject;
+use App\Models\AttendanceRecord;
 use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TimetableSlot;
@@ -100,4 +101,43 @@ it('creates a subject without an attendance target and shows no rate until a ses
     $row = collect(app(AttendanceStatistics::class)->forSemester($this->attendanceOwner, $this->attendanceSemester))
         ->first(fn ($row) => $row['subject']->is($subject));
     expect($row['expected_sessions'])->toBe(0)->and($row['rate'])->toBeNull();
+});
+
+it('requires an absence reason in the web modal and shows the saved reason', function (): void {
+    $slot = ($this->attendanceSlots)();
+    $this->actingAs($this->attendanceOwner)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+    $page = Livewire::test(Attendance::class)->set('selectedDate', '2026-12-21')
+        ->call('toggleAttendance', $slot->id, 'absent', true)
+        ->call('toggleAttendance', $slot->id, 'absent')
+        ->assertActionMounted('markAbsent')->assertDispatched('sync-action-modals');
+    expect(AttendanceRecord::count())->toBe(0);
+
+    $page->callMountedAction()->assertHasFormErrors(['absence_reason' => 'required']);
+    expect(AttendanceRecord::count())->toBe(0);
+
+    $page->set('selectedDate', '2026-12-14')
+        ->fillForm(['absence_reason' => '  Family commitment  '])->callMountedAction()->assertHasNoFormErrors()
+        ->assertSee('Family commitment')
+        ->set('selectedDate', '2026-12-21')->assertSee('Clear Absent');
+    $record = AttendanceRecord::sole();
+    expect($record->status)->toBe(AttendanceStatus::Absent)
+        ->and($record->session_date->toDateString())->toBe('2026-12-21')
+        ->and($record->absence_reason)->toBe('Family commitment');
+
+    $page->call('toggleAttendance', $slot->id, 'present');
+    expect($record->fresh()->status)->toBe(AttendanceStatus::Present)
+        ->and($record->fresh()->absence_reason)->toBeNull();
+});
+
+it('keeps the Telegram attendance save path nullable without wiping a reason already saved on the web', function (): void {
+    $slot = ($this->attendanceSlots)();
+    $attendance = app(SaveAttendanceRecord::class);
+    $args = [$this->attendanceOwner, $slot->id, $this->attendanceSemester->id, '2026-12-21', AttendanceStatus::Absent];
+    $record = $attendance->set(...$args);
+    expect($record->absence_reason)->toBeNull();
+
+    $attendance->set(...[...$args, 'Family commitment']);
+    expect($attendance->set(...$args)->absence_reason)->toBe('Family commitment');
 });

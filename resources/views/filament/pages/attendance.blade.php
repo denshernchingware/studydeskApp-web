@@ -78,6 +78,9 @@
                                 <p class="text-sm font-medium {{ $status === 'present' ? 'text-success-700 dark:text-success-300' : 'text-danger-700 dark:text-danger-300' }}">
                                     Marked {{ ucfirst($status) }}
                                 </p>
+                                @if ($status === 'absent' && filled($record?->absence_reason))
+                                    <p class="text-sm text-gray-600 dark:text-gray-300"><span class="font-medium">Reason:</span> {{ $record->absence_reason }}</p>
+                                @endif
                             @else
                                 <p class="text-sm text-gray-500 dark:text-gray-400">Not marked</p>
                             @endif
@@ -92,7 +95,7 @@
                                 wire:target="toggleAttendance"
                             >{{ $status === 'present' ? 'Clear Present' : 'Present' }}</x-filament::button>
                             <x-filament::button
-                                wire:click="toggleAttendance({{ $slot->id }}, 'absent')"
+                                wire:click="toggleAttendance({{ $slot->id }}, 'absent', {{ $status === 'absent' ? 'true' : 'false' }})"
                                 :color="$status === 'absent' ? 'danger' : 'gray'"
                                 :disabled="$disabled"
                                 wire:loading.attr="disabled"
@@ -174,7 +177,12 @@
                                     <td class="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-200">{{ $record->session_date->format('M j, Y') }}</td>
                                     <td class="whitespace-nowrap px-4 py-3 text-gray-700 dark:text-gray-200">{{ \Carbon\CarbonImmutable::parse($record->timetableSlot->start_time)->format('H:i') }}</td>
                                     <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $record->timetableSlot->subject->name }}</td>
-                                    <td class="px-4 py-3 font-medium {{ $record->status->value === 'present' ? 'text-success-700 dark:text-success-300' : 'text-danger-700 dark:text-danger-300' }}">{{ ucfirst($record->status->value) }}</td>
+                                    <td class="px-4 py-3">
+                                        <p class="font-medium {{ $record->status->value === 'present' ? 'text-success-700 dark:text-success-300' : 'text-danger-700 dark:text-danger-300' }}">{{ ucfirst($record->status->value) }}</p>
+                                        @if ($record->status->value === 'absent' && filled($record->absence_reason))
+                                            <p class="mt-1 text-sm text-gray-600 dark:text-gray-300"><span class="font-medium">Reason:</span> {{ $record->absence_reason }}</p>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>

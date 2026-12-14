@@ -20,7 +20,7 @@ class TimetableSlotResource extends Resource
 {
     protected static ?string $model = TimetableSlot::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTableCells;
 
     protected static ?string $recordTitleAttribute = 'label';
 
@@ -38,9 +38,7 @@ class TimetableSlotResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('user_id', Filament::auth()->user()?->getAuthIdentifier())
-            ->with('subject.semester')
-            ->orderByRaw('CASE WHEN weekday = 0 THEN 7 ELSE weekday END')
-            ->orderBy('start_time');
+            ->with('subject.semester');
     }
 
     public static function form(Schema $schema): Schema

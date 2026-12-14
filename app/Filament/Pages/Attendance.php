@@ -13,13 +13,17 @@ use App\Models\Subject;
 use App\Models\TimetableSlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 class Attendance extends Page
@@ -39,6 +43,10 @@ class Attendance extends Page
 
     #[Url(as: 'date')]
     public ?string $selectedDate = null;
+
+    /** @var array{slotId: int, semesterId: int, sessionDate: string}|null */
+    #[Locked]
+    public ?array $pendingAbsence = null;
 
     public function mount(): void
     {
@@ -98,7 +106,7 @@ class Attendance extends Page
     /**
      * Toggle a Present or Absent mark for a scheduled session.
      */
-    public function toggleAttendance(int $slotId, string $status): void
+    public function toggleAttendance(int $slotId, string $status, bool $clearOnly = false): void
     {
         $user = $this->authenticatedUser();
         $semester = $this->selectedSemester();
@@ -116,6 +124,17 @@ class Attendance extends Page
 
         $this->validateSelectedDate($semester);
 
+        if ($attendanceStatus === AttendanceStatus::Absent && ! $clearOnly) {
+            $this->pendingAbsence = [
+                'slotId' => $slotId,
+                'semesterId' => (int) $semester->getKey(),
+                'sessionDate' => (string) $this->selectedDate,
+            ];
+            $this->mountAction('markAbsent');
+
+            return;
+        }
+
         try {
             $record = app(SaveAttendanceRecord::class)->toggle(
                 $user,
@@ -123,6 +142,7 @@ class Attendance extends Page
                 (int) $semester->getKey(),
                 (string) $this->selectedDate,
                 $attendanceStatus,
+                clearOnly: $clearOnly,
             );
         } catch (ValidationException $exception) {
             $messages = $exception->errors();
@@ -141,6 +161,55 @@ class Attendance extends Page
             ->title($record instanceof AttendanceRecord ? 'Attendance saved' : 'Attendance cleared')
             ->success()
             ->send();
+    }
+
+    public function markAbsentAction(): Action
+    {
+        return Action::make('markAbsent')
+            ->modalHeading('Mark attendance absent')
+            ->modalDescription(fn (): string => $this->pendingAbsence === null
+                ? 'Select a session before marking it absent.'
+                : 'Enter a reason for missing the session on '.$this->pendingAbsence['sessionDate'].'.')
+            ->modalSubmitActionLabel('Mark absent')
+            ->color('danger')
+            ->schema([
+                Textarea::make('absence_reason')->label('Reason for absence')->required()->maxLength(500)->rows(3),
+            ])
+            ->action(function (array $data, Action $action): void {
+                $user = $this->authenticatedUser();
+                abort_unless($user instanceof User, 403);
+                $session = $this->pendingAbsence;
+                if ($session === null) {
+                    Notification::make()->title('Select the session again')->warning()->send();
+                    $action->cancel();
+                }
+
+                $reason = trim((string) ($data['absence_reason'] ?? ''));
+                if (blank($reason)) {
+                    $action->halt();
+                }
+
+                try {
+                    app(SaveAttendanceRecord::class)->set(
+                        $user,
+                        $session['slotId'],
+                        $session['semesterId'],
+                        $session['sessionDate'],
+                        AttendanceStatus::Absent,
+                        $reason,
+                    );
+                } catch (ValidationException|ModelNotFoundException $exception) {
+                    Notification::make()
+                        ->title('Attendance was not saved')
+                        ->body($exception instanceof ValidationException ? $exception->getMessage() : 'This session is no longer available.')
+                        ->warning()
+                        ->send();
+                    $action->halt();
+                }
+
+                $this->pendingAbsence = null;
+                Notification::make()->title('Attendance saved')->success()->send();
+            });
     }
 
     /**

@@ -36,6 +36,11 @@ class User extends Authenticatable implements FilamentUser
         return $panel->getId() === 'admin' && ! $this->isBlocked();
     }
 
+    public function studyTasks(): HasMany
+    {
+        return $this->hasMany(StudyTask::class);
+    }
+
     public function timetableModeChanges(): HasMany
     {
         return $this->hasMany(TimetableModeChange::class)->orderByDesc('effective_on');

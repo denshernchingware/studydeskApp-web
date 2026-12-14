@@ -136,3 +136,35 @@ it('uses the same weeks for Telegram and the study advisor without sending messa
     $result = json_decode((string) $schedule->handle(new Request(['days' => 14])), true, flags: JSON_THROW_ON_ERROR);
     expect(collect($result['sessions'])->pluck('subject')->all())->toBe(['Accounting']);
 });
+
+it('defaults to all weekdays in order and filters a day without losing the selected week', function (): void {
+    $this->actingAs($this->user)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+    $slot = fn (int $day, string $week, string $time, string $label): TimetableSlot => TimetableSlot::factory()
+        ->for($this->economics)->create([
+            'weekday' => $day, 'effective_from' => $week, 'effective_until' => CarbonImmutable::parse($week)->addDays(6)->toDateString(),
+            'schedule_mode' => TimetableMode::Weekly, 'start_time' => $time, 'end_time' => '18:00:00', 'label' => $label,
+        ]);
+    $sunday = $slot(0, '2026-12-07', '08:00:00', 'Sunday slot');
+    $newMonday = $slot(1, '2026-12-14', '08:00:00', 'New week Monday');
+    $tuesday = $slot(2, '2026-12-07', '08:00:00', 'Tuesday slot');
+    $late = $slot(1, '2026-12-07', '12:00:00', 'Old week later Monday');
+    $early = $slot(1, '2026-12-07', '09:00:00', 'Old week earlier Monday');
+
+    Livewire::test(ListTimetableSlots::class)
+        ->assertSet('activeTab', 'all')
+        ->assertSet('tableRecordsPerPage', 7)
+        ->tap(fn ($component) => expect($component->instance()->getTable()->getPaginationPageOptions())->toBe([7, 14, 21]))
+        ->assertCanSeeTableRecords([$early, $late, $newMonday, $tuesday, $sunday], inOrder: true)
+        ->set('activeTab', 'mon')
+        ->assertCanNotSeeTableRecords([$sunday, $tuesday])
+        ->assertCanSeeTableRecords([$early, $late, $newMonday], inOrder: true)
+        ->filterTable('week', ['date' => '2026-12-14'])
+        ->assertCanSeeTableRecords([$newMonday])
+        ->assertCanNotSeeTableRecords([$early, $late])
+        ->removeTableFilter('week')
+        ->set('activeTab', 'sun')
+        ->assertCanSeeTableRecords([$sunday])
+        ->assertCanNotSeeTableRecords([$early, $tuesday]);
+});

@@ -13,8 +13,8 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
@@ -29,6 +29,8 @@ class TimetableSlotsTable
                 ? $query
                 : $query->ofMode($mode))
             ->emptyStateHeading('No timetable set')
+            ->paginated([7, 14, 21])
+            ->defaultPaginationPageOption(7)
             ->columns([
                 TextColumn::make('weekday_name')
                     ->label('Day')
@@ -119,9 +121,6 @@ class TimetableSlotsTable
                                 ->whereKey($subjectId);
                         });
                     }),
-                SelectFilter::make('weekday')
-                    ->label('Day')
-                    ->options(TimetableSlot::WEEKDAYS),
             ])
             ->recordActions([
                 EditAction::make(),
@@ -135,9 +134,15 @@ class TimetableSlotsTable
                     ->orderQueryUsing(function (Builder $query, string $direction): Builder {
                         $direction = in_array($direction, ['asc', 'desc'], true) ? $direction : 'asc';
 
-                        return $query->orderByRaw("CASE WHEN weekday = 0 THEN 7 ELSE weekday END {$direction}");
+                        return $query->orderByRaw("CASE WHEN timetable_slots.weekday = 0 THEN 7 ELSE timetable_slots.weekday END {$direction}");
                     }),
             ])
-            ->defaultGroup('weekday');
+            ->defaultGroup('weekday', 'asc')
+            ->groupingSettingsHidden()
+            ->defaultSort(fn (Builder $query): Builder => $query
+                ->when(Filament::auth()->user()?->timetable_mode === TimetableMode::Weekly,
+                    fn (Builder $query): Builder => $query->orderBy('effective_from'))
+                ->orderBy('start_time')
+                ->orderBy('effective_from'));
     }
 }

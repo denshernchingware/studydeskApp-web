@@ -20,17 +20,17 @@ class SaveAttendanceRecord
     /**
      * Toggle a status for a valid scheduled session.
      */
-    public function toggle(User $user, int $slotId, int $semesterId, string $sessionDate, AttendanceStatus $status): ?AttendanceRecord
+    public function toggle(User $user, int $slotId, int $semesterId, string $sessionDate, AttendanceStatus $status, bool $clearOnly = false): ?AttendanceRecord
     {
-        return $this->save($user, $slotId, $semesterId, $sessionDate, $status, toggle: true);
+        return $this->save($user, $slotId, $semesterId, $sessionDate, $status, toggle: true, clearOnly: $clearOnly);
     }
 
     /**
      * Set a status idempotently for a valid scheduled session.
      */
-    public function set(User $user, int $slotId, int $semesterId, string $sessionDate, AttendanceStatus $status): AttendanceRecord
+    public function set(User $user, int $slotId, int $semesterId, string $sessionDate, AttendanceStatus $status, ?string $absenceReason = null): AttendanceRecord
     {
-        $record = $this->save($user, $slotId, $semesterId, $sessionDate, $status, toggle: false);
+        $record = $this->save($user, $slotId, $semesterId, $sessionDate, $status, toggle: false, absenceReason: $absenceReason);
 
         if (! $record instanceof AttendanceRecord) {
             throw new LogicException('Setting attendance must return a saved record.');
@@ -46,15 +46,18 @@ class SaveAttendanceRecord
         string $sessionDate,
         AttendanceStatus $status,
         bool $toggle,
+        bool $clearOnly = false,
+        ?string $absenceReason = null,
     ): ?AttendanceRecord {
+        $absenceReason = $status === AttendanceStatus::Absent && filled($absenceReason) ? trim($absenceReason) : null;
         Validator::make(
-            ['session_date' => $sessionDate],
-            ['session_date' => ['required', 'date_format:Y-m-d']],
+            ['session_date' => $sessionDate, 'absence_reason' => $absenceReason],
+            ['session_date' => ['required', 'date_format:Y-m-d'], 'absence_reason' => ['nullable', 'string', 'max:500']],
         )->validate();
 
         $date = CarbonImmutable::parse($sessionDate, config('app.timezone'))->startOfDay();
 
-        return DB::transaction(function () use ($user, $slotId, $semesterId, $sessionDate, $date, $status, $toggle): ?AttendanceRecord {
+        return DB::transaction(function () use ($user, $slotId, $semesterId, $sessionDate, $date, $status, $toggle, $clearOnly, $absenceReason): ?AttendanceRecord {
             $owner = User::query()
                 ->whereKey($user->getKey())
                 ->lockForUpdate()
@@ -143,7 +146,12 @@ class SaveAttendanceRecord
                 ->lockForUpdate()
                 ->first();
 
-            if (! $toggle && $record instanceof AttendanceRecord && $record->status === $status) {
+            if ($clearOnly && $record?->status !== $status) {
+                return null;
+            }
+
+            if (! $toggle && $record instanceof AttendanceRecord && $record->status === $status
+                && ($absenceReason === null || $record->absence_reason === $absenceReason)) {
                 return $record;
             }
 
@@ -154,7 +162,7 @@ class SaveAttendanceRecord
                     return null;
                 }
 
-                $record->update(['status' => $status]);
+                $record->update(['status' => $status, 'absence_reason' => $absenceReason]);
 
                 return $record->refresh();
             }
@@ -164,6 +172,7 @@ class SaveAttendanceRecord
                 'timetable_slot_id' => $slot->getKey(),
                 'session_date' => $sessionDate,
                 'status' => $status,
+                'absence_reason' => $absenceReason,
             ]);
         }, attempts: 3);
     }

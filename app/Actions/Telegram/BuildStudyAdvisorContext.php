@@ -3,6 +3,7 @@
 namespace App\Actions\Telegram;
 
 use App\Actions\AttendanceStatistics;
+use App\Actions\BuildAdvisorTaskContext;
 use App\Ai\Tools\GetAttendanceProgress;
 use App\Ai\Tools\GetSemesterSubjects;
 use App\Ai\Tools\GetStudySchedule;
@@ -31,6 +32,7 @@ class BuildStudyAdvisorContext
             'upcoming_schedule' => $this->decode((new GetStudySchedule($user, $semester))->handle(new Request(['days' => 7]))),
             'deterministic_priorities' => $this->decode((new RecommendSubjectPriorities($user, $semester, app(AttendanceStatistics::class)))->handle(new Request)),
             'syllabus_topics_stored' => false,
+            'task_manager' => app(BuildAdvisorTaskContext::class)->build($user),
         ];
     }
 

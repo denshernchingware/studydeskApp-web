@@ -16,7 +16,7 @@ it('shows dashboard first and places each sidebar item in its ordered collapsibl
     expect(array_map(fn ($group) => (string) $group->getLabel(), $groups))
         ->toBe(['', 'Planning', 'Attendance tracking', 'Study tools', 'Integrations', 'Profile']);
     expect(array_map(fn ($group) => collect($group->getItems())->map(fn ($item) => $item->getLabel())->values()->all(), $groups))
-        ->toBe([['Dashboard'], ['Semesters', 'Subjects', 'Timetable'], ['Attendance'], ['Quizzes', 'Study Advisor'], ['Telegram'], ['Account settings']]);
+        ->toBe([['Dashboard'], ['Semesters', 'Subjects', 'Timetable', 'Calendar', 'Task Manager'], ['Attendance'], ['Quizzes', 'Study Advisor'], ['Telegram'], ['Account settings']]);
     foreach (array_slice($groups, 1) as $group) {
         expect($group->isCollapsible())->toBeTrue();
     }

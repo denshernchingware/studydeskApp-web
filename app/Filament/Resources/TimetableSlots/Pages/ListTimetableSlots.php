@@ -5,15 +5,19 @@ namespace App\Filament\Resources\TimetableSlots\Pages;
 use App\Actions\SetTimetableMode;
 use App\Enums\TimetableMode;
 use App\Filament\Resources\Semesters\SemesterResource;
-use Illuminate\Validation\ValidationException;
 use App\Filament\Resources\Subjects\SubjectResource;
 use App\Filament\Resources\TimetableSlots\TimetableSlotResource;
 use App\Filament\Widgets\TimetableSlotStats;
+use App\Models\TimetableSlot;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Support\Components\Attributes\Unexposed;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 
 class ListTimetableSlots extends ListRecords
 {
@@ -38,6 +42,22 @@ class ListTimetableSlots extends ListRecords
 
         app(SetTimetableMode::class)->set($user, $selection);
         $this->redirect(static::getResource()::getUrl('index'));
+    }
+
+    /** @return array<string, Tab> */
+    #[Unexposed]
+    public function getTabs(): array
+    {
+        $tabs = ['all' => Tab::make('All days')];
+
+        foreach ([1, 2, 3, 4, 5, 6, 0] as $weekday) {
+            $label = substr(TimetableSlot::WEEKDAYS[$weekday], 0, 3);
+            $tabs[strtolower($label)] = Tab::make($label)
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('timetable_slots.weekday', $weekday))
+                ->excludeQueryWhenResolvingRecord();
+        }
+
+        return $tabs;
     }
 
     protected function getHeaderActions(): array
