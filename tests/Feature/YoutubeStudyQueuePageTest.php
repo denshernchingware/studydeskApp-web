@@ -1,0 +1,69 @@
+<?php
+
+use App\Actions\BuildStudyCalendar;
+use App\Filament\Pages\YoutubeStudyQueue;
+use App\Models\User;
+use App\Models\YoutubeStudyBlock;
+use App\Models\YoutubeVideo;
+use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+it('previews a two-hour video plan and only reserves it after confirmation', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 10:00:00', config('app.timezone')));
+    $student = User::factory()->create();
+    $video = YoutubeVideo::create([
+        'user_id' => $student->id, 'youtube_video_id' => 'Example1234', 'title' => 'Break-even lesson',
+        'duration_seconds' => 7200, 'made_for_kids' => false, 'embeddable' => true,
+    ]);
+    YoutubeVideo::create([
+        'user_id' => User::factory()->create()->id, 'youtube_video_id' => 'Example9999',
+        'title' => 'Other student private video', 'duration_seconds' => 1800,
+    ]);
+
+    $this->actingAs($student)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $this->get(YoutubeStudyQueue::getUrl())->assertOk()->assertSee('Break-even lesson')->assertDontSee('Other student private video');
+    $page = Livewire::test(YoutubeStudyQueue::class)
+        ->set('preferredTime', '19:00')
+        ->call('previewPlan', $video->id)
+        ->assertHasNoErrors()->assertSee('Review 8 proposed blocks');
+    expect(YoutubeStudyBlock::count())->toBe(0);
+
+    $page->call('reservePlan')->assertHasNoErrors()->assertSee('Scheduled blocks');
+    $blocks = YoutubeStudyBlock::query()->orderBy('starts_at')->get();
+    expect($blocks)->toHaveCount(8)
+        ->and($blocks[0]->starts_at->format('H:i'))->toBe('19:00')
+        ->and($blocks[7]->end_second)->toBe(7200);
+
+    $date = $blocks[0]->starts_at->startOfDay();
+    $calendar = app(BuildStudyCalendar::class)->forRange($student, $date, $date);
+    expect($calendar[$date->toDateString()][0])->toMatchArray(['type' => 'youtube', 'name' => 'Break-even lesson']);
+
+    $page->call('play', $video->id, $blocks[0]->id)->assertSee('Open in YouTube')
+        ->assertSeeHtml('youtube-nocookie.com/embed/Example1234?start=0')
+        ->call('completeBlock', $blocks[0]->id)->assertHasNoErrors()->assertSee('Completed blocks');
+    expect($blocks[0]->fresh()->completed_at)->not->toBeNull();
+
+    $another = YoutubeVideo::create([
+        'user_id' => $student->id, 'youtube_video_id' => 'Example2244',
+        'title' => 'Next lesson', 'duration_seconds' => 900,
+    ]);
+    $page->call('previewPlan', $another->id)->call('reservePlan')->assertHasNoErrors();
+    expect(YoutubeStudyBlock::query()->where('youtube_video_id', $another->id)->sole()->starts_at->equalTo($blocks[0]->starts_at))->toBeTrue();
+});
+
+it('does not allow one student to preview or plan another account’s video', function (): void {
+    $student = User::factory()->create();
+    $video = YoutubeVideo::create([
+        'user_id' => User::factory()->create()->id, 'youtube_video_id' => 'Example9999',
+        'title' => 'Other student private video', 'duration_seconds' => 1800,
+    ]);
+
+    $this->actingAs($student)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    Livewire::test(YoutubeStudyQueue::class)->call('play', $video->id, null)->assertStatus(404);
+});

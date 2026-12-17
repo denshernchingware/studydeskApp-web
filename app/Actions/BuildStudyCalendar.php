@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\TimetableSlot;
 use App\Models\User;
+use App\Models\YoutubeStudyBlock;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -35,6 +36,13 @@ class BuildStudyCalendar
             ->get(['id', 'name', 'exam_on'])
             ->groupBy(fn ($subject): string => $subject->exam_on->toDateString());
 
+        $youtubeByDate = YoutubeStudyBlock::query()
+            ->where('user_id', $user->id)
+            ->whereBetween('starts_at', [$start->startOfDay(), $end->endOfDay()])
+            ->whereHas('video', fn (Builder $query) => $query->where('user_id', $user->id))
+            ->with('video')->orderBy('starts_at')->get()
+            ->groupBy(fn (YoutubeStudyBlock $block): string => $block->starts_at->toDateString());
+
         $days = [];
         for ($date = $start; $date->lte($end); $date = $date->addDay()) {
             $key = $date->toDateString();
@@ -53,6 +61,16 @@ class BuildStudyCalendar
                 $events[] = [
                     'type' => 'class', 'name' => $slot->subject->name, 'note' => $slot->label,
                     'start' => substr($slot->start_time, 0, 5), 'end' => substr($slot->end_time, 0, 5),
+                ];
+            }
+
+            foreach ($youtubeByDate->get($key, []) as $block) {
+                $events[] = [
+                    'type' => 'youtube',
+                    'name' => $block->video->title,
+                    'note' => $block->completed_at ? 'Done' : 'Reserved video study block',
+                    'start' => $block->starts_at->format('H:i:s'),
+                    'end' => $block->ends_at->format('H:i:s'),
                 ];
             }
 

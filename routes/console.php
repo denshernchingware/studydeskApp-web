@@ -17,3 +17,12 @@ Schedule::command('telegram:send-weekly-summary')
     ->everyMinute()
     ->timezone(config('app.timezone'))
     ->withoutOverlapping(2);
+
+Schedule::command('youtube:sync')
+    ->hourly()
+    ->withoutOverlapping(15);
+
+Schedule::command('youtube:remind')
+    ->everyMinute()
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping(2);

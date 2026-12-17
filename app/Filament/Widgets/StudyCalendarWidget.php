@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Actions\BuildStudyCalendar;
 use App\Filament\Pages\StudyCalendar;
+use App\Filament\Pages\YoutubeStudyQueue;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
@@ -88,16 +89,17 @@ class StudyCalendarWidget extends CalendarWidget
             $date = CarbonImmutable::parse($day, $timezone);
             foreach ($items as $item) {
                 $exam = $item['type'] === 'exam';
+                $video = $item['type'] === 'youtube';
                 $events[] = CalendarEvent::make()
-                    ->title(($exam ? 'Exam: ' : '').$item['name'])
+                    ->title(($exam ? 'Exam: ' : ($video ? 'Video: ' : '')).$item['name'])
                     ->start($exam ? $date : CarbonImmutable::parse($day.' '.$item['start'], $timezone))
                     ->end($exam ? $date->addDay() : CarbonImmutable::parse($day.' '.$item['end'], $timezone))
                     ->timezone($timezone)
                     ->allDay($exam)
-                    ->backgroundColor($exam ? '#975026' : '#6947b7')
+                    ->backgroundColor($exam ? '#975026' : ($video ? '#16656b' : '#6947b7'))
                     ->textColor('#ffffff')
                     ->editable(false)
-                    ->url(StudyCalendar::getUrl(['day' => $day, 'view' => $view], isAbsolute: false), '_self');
+                    ->url($video ? YoutubeStudyQueue::getUrl(isAbsolute: false) : StudyCalendar::getUrl(['day' => $day, 'view' => $view], isAbsolute: false), '_self');
             }
         }
 
