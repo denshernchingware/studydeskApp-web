@@ -39,9 +39,23 @@
     </style>
     <div class="grid gap-6">
         @if ($attempt === null)
-            <x-filament::section heading="Build a quiz" description="Test what you remember from your saved syllabus.">
+            <x-filament::section heading="Build a quiz" description="Practice from your saved syllabus or your Library documents.">
+                <label class="grid gap-2 mb-4">
+                    <span class="font-medium">Question source</span>
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select wire:model.live="source">
+                            <option value="syllabus">Saved syllabus</option>
+                            <option value="library">Library documents</option>
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </label>
+                @error('source') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
                 @if ($subjects->isEmpty())
-                    <p>No subjects with saved syllabus topics yet. Open Subjects, edit a subject, and save topics in its Syllabus tracker.</p>
+                    @if ($source === 'library')
+                        <p>Add a subject first so your Library quiz has a place in your quiz history.</p>
+                    @else
+                        <p>No subjects with saved syllabus topics yet. Open Subjects, edit a subject, and save topics in its Syllabus tracker.</p>
+                    @endif
                 @else
                     <form wire:submit="generate" class="grid gap-5">
                         <label class="grid gap-2">
@@ -56,6 +70,24 @@
                             </x-filament::input.wrapper>
                         </label>
                         @error('subjectId') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
+                        @if ($source === 'library' && $subjectId > 0)
+                            <fieldset wire:key="quiz-library-{{ $subjectId }}" class="grid gap-2">
+                                <legend class="font-medium">Library documents (choose up to five)</legend>
+                                <p class="text-sm">Generating sends short excerpts from the selected files to the quiz AI.</p>
+                                <div class="grid max-h-56 gap-2 overflow-y-auto">
+                                    @forelse ($availableResources as $resource)
+                                        <label class="flex items-center gap-2" wire:key="quiz-resource-{{ $resource->id }}">
+                                            <input type="checkbox" class="fi-checkbox-input" wire:model="resourceIds" value="{{ $resource->id }}">
+                                            {{ $resource->original_name }}
+                                        </label>
+                                    @empty
+                                        <p>No ready documents for this subject. Upload a document in Library, or use the saved syllabus.</p>
+                                    @endforelse
+                                </div>
+                            </fieldset>
+                            @error('resourceIds') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
+                            @error('resourceIds.*') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
+                        @endif
                         @if ($availableUnits->isNotEmpty())
                             <fieldset wire:key="quiz-units-{{ $subjectId }}" class="grid gap-2">
                                 <legend class="font-medium">Units <span class="text-sm">(leave blank for all)</span></legend>
@@ -99,10 +131,12 @@
                         </label>
                         <p class="text-sm">Short answers are graded by meaning, not by matching exact words.</p>
                         @error('format') <p role="alert" class="text-danger-600">{{ $message }}</p> @enderror
-                        <label class="flex items-center gap-2">
-                            <input type="checkbox" class="fi-checkbox-input" wire:model="focusMisses">
-                            Prioritize topics I missed in recent quizzes
-                        </label>
+                        @if ($source === 'syllabus')
+                            <label class="flex items-center gap-2">
+                                <input type="checkbox" class="fi-checkbox-input" wire:model="focusMisses">
+                                Prioritize topics I missed in recent quizzes
+                            </label>
+                        @endif
                         <div class="flex flex-wrap items-center gap-3">
                             <x-filament::button type="submit" wire:loading.attr="disabled" wire:target="generate">Generate quiz</x-filament::button>
                             <span wire:loading wire:target="generate" role="status">Writing questions…</span>

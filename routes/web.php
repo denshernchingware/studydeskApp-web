@@ -16,3 +16,7 @@ Route::middleware(\App\Http\Middleware\RequireYoutubeOwner::class)->prefix('yout
     Route::get('/callback', [YoutubeConnectionController::class, 'callback'])->name('callback');
     Route::post('/disconnect', [YoutubeConnectionController::class, 'disconnect'])->name('disconnect');
 });
+
+Route::get('/study-library/{resource}/download', \App\Http\Controllers\StudyResourceDownloadController::class)
+    ->whereNumber('resource')
+    ->name('study-library.download');

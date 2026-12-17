@@ -5,8 +5,10 @@ namespace App\Actions;
 use App\Ai\Agents\GenerateSyllabusQuiz;
 use App\Ai\Agents\GradeQuizReasoning;
 use App\Models\QuizAttempt;
+use App\Models\StudyResource;
 use App\Models\Subject;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
@@ -22,39 +24,36 @@ class RunSyllabusQuiz
 
     public const COUNTS = [5, 10, 15, 20, 25];
 
+    public const MAX_RESOURCES = 5;
+
+    private const RESOURCE_BUDGET_BYTES = 9000;
+
     public const FORMATS = [
         QuizAttempt::MULTIPLE_CHOICE => 'Multiple choice',
         QuizAttempt::REASONING => 'Short answer (AI graded)',
     ];
 
-    public function generate(User $user, int $subjectId, array $units, int $count, string $level, bool $focusMisses, string $format = QuizAttempt::MULTIPLE_CHOICE): QuizAttempt
+    public function generate(User $user, int $subjectId, array $units, int $count, string $level, bool $focusMisses, string $format = QuizAttempt::MULTIPLE_CHOICE, string $source = 'syllabus', array $resourceIds = []): QuizAttempt
     {
-        Validator::make(compact('count', 'level', 'units', 'format'), [
+        Validator::make(compact('count', 'level', 'units', 'format', 'source', 'resourceIds'), [
             'count' => ['required', 'integer', 'max:25', Rule::in(self::COUNTS)],
             'level' => ['required', 'in:recall,apply,reason'],
             'format' => ['required', Rule::in([...array_keys(self::FORMATS), QuizAttempt::FILL_IN_THE_BLANK])],
+            'source' => ['required', 'in:syllabus,library'],
+            'resourceIds' => ['array', 'max:'.self::MAX_RESOURCES],
+            'resourceIds.*' => ['required', 'integer', 'min:1', 'distinct'],
             'units' => ['array', 'max:25'],
             'units.*' => ['required', 'integer', 'distinct'],
         ])->validate();
 
-        $subject = $user->subjects()->whereKey($subjectId)->whereHas('syllabusTopics')->first();
+        $library = $source === 'library';
+        $subject = $user->subjects()->whereKey($subjectId)->when(! $library, fn ($query) => $query->whereHas('syllabusTopics'))->first();
         if (! $subject) {
-            throw ValidationException::withMessages(['subjectId' => 'Choose a subject with saved syllabus topics.']);
+            throw ValidationException::withMessages(['subjectId' => $library ? 'Choose one of your saved subjects.' : 'Choose a subject with saved syllabus topics.']);
         }
-        $scope = $subject->syllabusUnits()->whereHas('topics')->with('topics')->get();
-        if (array_diff($units, $scope->modelKeys())) {
-            throw ValidationException::withMessages(['units' => 'Select units that belong to this subject.']);
-        }
-        $topics = $scope->when($units !== [], fn ($items) => $items->whereIn('id', $units))
-            ->flatMap(fn ($unit) => $unit->topics->map(fn ($topic) => [
-                'id' => $topic->id, 'unit' => $unit->title, 'title' => $topic->title,
-            ]))->keyBy('id');
-        if ($topics->isEmpty()) {
-            throw ValidationException::withMessages(['units' => 'These units have no saved topics.']);
-        }
-
-        $ids = $topics->keys()->shuffle();
-        if ($focusMisses) {
+        $topics = $library ? $this->librarySources($user, $subject, $resourceIds) : $this->syllabusSources($subject, $units);
+        $ids = $library ? $topics->keys() : $topics->keys()->shuffle();
+        if ($focusMisses && ! $library) {
             $misses = $this->recentMisses($user, $subject);
             $ids = $ids->sortByDesc(fn ($id) => $misses[$id] ?? 0)->values();
         }
@@ -74,7 +73,12 @@ class RunSyllabusQuiz
             }
             RateLimiter::hit($key, 60);
             $selectedTopicText = $topics->only(array_unique($selected))->values()->map(fn (array $topic) => $topic['unit']."\n".$topic['title']);
-            app(ScreenStudyDeskAiInput::class)->requireAllowed('generation', 'syllabus_quiz', (int) $user->id, $subject->name, ...$selectedTopicText->all());
+            $screen = app(ScreenStudyDeskAiInput::class);
+            if ($library) {
+                $screen->requireAllowedWithoutExcerpt('generation', 'library_quiz', (int) $user->id, $subject->name, ...$topics->map(fn (array $topic) => $topic['title']."\n".$topic['excerpt'])->values()->all());
+            } else {
+                $screen->requireAllowed('generation', 'syllabus_quiz', (int) $user->id, $subject->name, ...$selectedTopicText->all());
+            }
 
             $reasoning = $format === QuizAttempt::REASONING;
             $fillBlank = $format === QuizAttempt::FILL_IN_THE_BLANK;
@@ -92,10 +96,10 @@ class RunSyllabusQuiz
                     'count' => count($batch),
                     'level' => $level,
                     'topic_ids' => $batch,
-                    'syllabus_topics' => $topics->only(array_unique($batch))->values()->all(),
+                    ($library ? 'library_sources' : 'syllabus_topics') => $topics->only(array_unique($batch))->values()->all(),
                     'avoid_repeating_questions' => array_slice($usedPrompts, -8),
                 ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-                $data = $this->requestBatch($prompt, count($batch), $fillBlank, $reasoning);
+                $data = $this->requestBatch($prompt, count($batch), $fillBlank, $reasoning, $library);
                 try {
                     $batchQuestions = $this->validateBatch($data, $batch, $fillBlank, $reasoning, $stems);
                 } catch (ValidationException $exception) {
@@ -103,7 +107,7 @@ class RunSyllabusQuiz
                         throw $exception;
                     }
                     $canRetry = false;
-                    $data = $this->requestBatch($prompt, count($batch), $fillBlank, $reasoning);
+                    $data = $this->requestBatch($prompt, count($batch), $fillBlank, $reasoning, $library);
                     $batchQuestions = $this->validateBatch($data, $batch, $fillBlank, $reasoning, $stems);
                 }
                 foreach ($batchQuestions as $q) {
@@ -139,10 +143,58 @@ class RunSyllabusQuiz
         }
     }
 
-    private function requestBatch(string $prompt, int $count, bool $fillBlank, bool $reasoning): array
+    private function syllabusSources(Subject $subject, array $units): Collection
+    {
+        $scope = $subject->syllabusUnits()->whereHas('topics')->with('topics')->get();
+        if (array_diff($units, $scope->modelKeys())) {
+            throw ValidationException::withMessages(['units' => 'Select units that belong to this subject.']);
+        }
+        $topics = $scope->when($units !== [], fn ($items) => $items->whereIn('id', $units))
+            ->flatMap(fn ($unit) => $unit->topics->map(fn ($topic) => [
+                'id' => $topic->id, 'unit' => $unit->title, 'title' => $topic->title,
+            ]))->keyBy('id');
+        if ($topics->isEmpty()) {
+            throw ValidationException::withMessages(['units' => 'These units have no saved topics.']);
+        }
+
+        return $topics;
+    }
+
+    private function librarySources(User $user, Subject $subject, array $resourceIds): Collection
+    {
+        $resources = StudyResource::query()
+            ->where('user_id', $user->id)
+            ->where('extraction_status', 'ready')
+            ->where(fn ($query) => $query->where('subject_id', $subject->id)->orWhereNull('subject_id'))
+            ->whereKey($resourceIds)
+            ->get(['id', 'original_name', 'extracted_text'])
+            ->keyBy('id');
+
+        if ($resourceIds === [] || $resources->count() !== count($resourceIds)
+            || $resources->contains(fn (StudyResource $resource) => blank($resource->extracted_text))) {
+            throw ValidationException::withMessages(['resourceIds' => 'Choose up to five available documents from your Library for this subject.']);
+        }
+
+        $budget = intdiv(self::RESOURCE_BUDGET_BYTES, count($resourceIds));
+
+        return collect($resourceIds)->mapWithKeys(function ($id) use ($resources, $budget): array {
+            $resource = $resources[$id];
+            // Negative source IDs keep Library questions separate from syllabus topics.
+            $key = -$resource->id;
+
+            return [$key => [
+                'id' => $key,
+                'unit' => 'Library',
+                'title' => Str::limit($resource->original_name, 120),
+                'excerpt' => mb_strcut(trim($resource->extracted_text), 0, $budget, 'UTF-8'),
+            ]];
+        });
+    }
+
+    private function requestBatch(string $prompt, int $count, bool $fillBlank, bool $reasoning, bool $library): array
     {
         try {
-            return GenerateSyllabusQuiz::make(questionCount: $count, fillBlank: $fillBlank, reasoning: $reasoning)->prompt($prompt, provider: Lab::Groq,
+            return GenerateSyllabusQuiz::make(questionCount: $count, fillBlank: $fillBlank, reasoning: $reasoning, library: $library)->prompt($prompt, provider: Lab::Groq,
                 model: (string) config('ai.providers.groq.models.text.default'), timeout: 20)->toArray();
         } catch (Throwable) {
             throw ValidationException::withMessages(['generation' => 'The quiz generator could not finish. Nothing was saved. Try again in a moment.']);

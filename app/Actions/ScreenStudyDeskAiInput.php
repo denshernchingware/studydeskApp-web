@@ -29,6 +29,19 @@ class ScreenStudyDeskAiInput
     /** Return a user-safe reason if the main model must not receive the input. */
     public function rejection(string $feature, int $userId, string ...$inputs): ?string
     {
+        return $this->screen($feature, $userId, true, ...$inputs);
+    }
+
+    public function requireAllowedWithoutExcerpt(string $field, string $feature, int $userId, string ...$inputs): void
+    {
+        $message = $this->screen($feature, $userId, false, ...$inputs);
+        if ($message !== null) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+    }
+
+    private function screen(string $feature, int $userId, bool $includeAuditExcerpt, string ...$inputs): ?string
+    {
         $input = trim(implode("\n\n", $inputs));
         if ($input === '') {
             return null;
@@ -40,7 +53,7 @@ class ScreenStudyDeskAiInput
         }
 
         if (app(LocalPromptInjectionRules::class)->matches($input)) {
-            $this->audit($feature, $userId, 'flagged', flaggedInput: $input);
+            $this->audit($feature, $userId, 'flagged', flaggedInput: $includeAuditExcerpt ? $input : null);
 
             return self::FLAGGED;
         }
@@ -72,7 +85,7 @@ class ScreenStudyDeskAiInput
                     throw new RuntimeException('Prompt screening provider score invalid.');
                 }
                 if ($score >= $threshold) {
-                    $this->audit($feature, $userId, 'flagged', $score, $chunk);
+                    $this->audit($feature, $userId, 'flagged', $score, $includeAuditExcerpt ? $chunk : null);
 
                     return self::FLAGGED;
                 }

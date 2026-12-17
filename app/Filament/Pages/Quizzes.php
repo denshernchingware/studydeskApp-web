@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Actions\RunSyllabusQuiz;
 use App\Models\QuizAttempt;
+use App\Models\StudyResource;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -28,6 +29,10 @@ class Quizzes extends Page
 
     public array $units = [];
 
+    public string $source = 'syllabus';
+
+    public array $resourceIds = [];
+
     public int $count = 5;
 
     public string $level = 'recall';
@@ -51,7 +56,13 @@ class Quizzes extends Page
 
     public function updatedSubjectId(): void
     {
-        $this->reset('units');
+        $this->reset('units', 'resourceIds');
+        $this->resetValidation();
+    }
+
+    public function updatedSource(): void
+    {
+        $this->reset('subjectId', 'units', 'resourceIds', 'focusMisses');
         $this->resetValidation();
     }
 
@@ -61,7 +72,7 @@ class Quizzes extends Page
         if ($this->attemptId !== null) {
             return;
         }
-        $attempt = $quiz->generate($this->owner(), $this->subjectId, $this->units, $this->count, $this->level, $this->focusMisses, $this->format);
+        $attempt = $quiz->generate($this->owner(), $this->subjectId, $this->units, $this->count, $this->level, $this->focusMisses, $this->format, $this->source, $this->resourceIds);
         $this->openAttempt($attempt->id, $quiz);
     }
 
@@ -97,7 +108,8 @@ class Quizzes extends Page
     protected function getViewData(): array
     {
         $owner = $this->owner();
-        $subjects = $owner->subjects()->whereHas('syllabusTopics')->orderBy('name')->get(['id', 'name']);
+        $library = $this->source === 'library';
+        $subjects = $owner->subjects()->when(! $library, fn ($query) => $query->whereHas('syllabusTopics'))->orderBy('name')->get(['id', 'name']);
         $subject = $subjects->firstWhere('id', $this->subjectId);
         $attempt = $this->attemptId !== null ? app(RunSyllabusQuiz::class)->find($owner, $this->attemptId) : null;
         $submitted = $attempt?->submitted_at !== null;
@@ -107,7 +119,12 @@ class Quizzes extends Page
 
         return [
             'subjects' => $subjects,
-            'availableUnits' => $subject?->syllabusUnits()->whereHas('topics')->get(['id', 'title']) ?? collect(),
+            'availableResources' => $library && $subject && $this->attemptId === null
+                ? StudyResource::query()->where('user_id', $owner->id)->where('extraction_status', 'ready')
+                    ->where(fn ($query) => $query->where('subject_id', $subject->id)->orWhereNull('subject_id'))
+                    ->orderBy('original_name')->get(['id', 'original_name'])
+                : collect(),
+            'availableUnits' => ($library ? null : $subject)?->syllabusUnits()->whereHas('topics')->get(['id', 'title']) ?? collect(),
             'levels' => RunSyllabusQuiz::LEVELS, 'counts' => RunSyllabusQuiz::COUNTS, 'formats' => RunSyllabusQuiz::FORMATS,
             'formatLabels' => RunSyllabusQuiz::FORMATS + [QuizAttempt::FILL_IN_THE_BLANK => 'Fill in the blank'],
             'fillBlank' => $attempt?->format() === QuizAttempt::FILL_IN_THE_BLANK,
