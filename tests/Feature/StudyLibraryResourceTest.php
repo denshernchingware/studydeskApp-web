@@ -11,7 +11,7 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-it('shows only the owner’s Library documents and offers an extracted-text preview', function (): void {
+it('shows only the owner’s Library documents and opens PDFs in the dedicated reader', function (): void {
     $owner = User::factory()->create();
     $other = User::factory()->create();
     $own = StudyResource::query()->forceCreate([
@@ -25,12 +25,31 @@ it('shows only the owner’s Library documents and offers an extracted-text prev
 
     $this->actingAs($owner)->withoutVite();
     Filament::setCurrentPanel(Filament::getDefaultPanel());
-    $this->get(StudyResourceResource::getUrl())->assertOk()->assertSee('Upload resources')
-        ->assertSee('Business notes.pdf')->assertDontSee('Other student notes.docx');
+    $word = StudyResource::query()->forceCreate([
+        'user_id' => $owner->id, 'original_name' => 'Accounting notes.docx', 'storage_path' => 'study-library/1/notes.docx',
+        'kind' => 'docx', 'size_bytes' => 29000, 'extraction_status' => 'no_text', 'extracted_text' => null,
+    ]);
+    $response = $this->get(StudyResourceResource::getUrl())->assertOk()->assertSee('Upload resources')
+        ->assertSee('Search documents')->assertSee('Business notes.pdf')->assertSee('Accounting notes.docx')
+        ->assertSee('data-study-pdf-preview', false)->assertSee('data-study-pdf-meta', false)
+        ->assertSee(route('study-library.pdf-preview', $own->id))->assertSee('29 kB')
+        ->assertSee('Open PDF')->assertDontSee('Preview text')
+        ->assertSee(StudyResourceResource::getUrl('read', ['record' => $own->id]))
+        ->assertDontSee(StudyResourceResource::getUrl('read', ['record' => $word->id]))->assertSee('--cols-xl: repeat(4, minmax(0, 1fr))', false)
+        ->assertDontSee('Other student notes.docx')->assertDontSee('Read this safe owner excerpt.');
+    expect(substr_count($response->getContent(), 'data-study-pdf-preview='))->toBe(1);
     $list = Livewire::test(ListStudyResources::class)
-        ->call('mountAction', 'previewText', [], ['table' => true, 'recordKey' => (string) $own->id]);
-    $modal = $list->instance()->getMountedAction()?->getModalContent();
-    expect($modal?->render())->toContain('Read this safe owner excerpt.')->not->toContain('Their private excerpt.');
+        ->searchTable('Accounting')->assertCanSeeTableRecords([$word])->assertCanNotSeeTableRecords([$own])
+        ->searchTable('Other student')->assertCountTableRecords(0)
+        ->searchTable('');
+    expect($list->instance()->getTable()->getContentGrid())->toMatchArray(['default' => 1, 'sm' => 2, 'lg' => 3, 'xl' => 4]);
+    $pdfReader = StudyResourceResource::getUrl('read', ['record' => $own->id]);
+    $this->get($pdfReader)->assertOk()->assertSee('Business notes.pdf')->assertSee('Back to Library')
+        ->assertSee('Download original')->assertSee(route('study-library.download', $own->id))
+        ->assertSee('data-study-pdf-reader-canvas', false)->assertSee('data-study-pdf-reader-next', false)
+        ->assertDontSee('Read this safe owner excerpt.');
+    $this->get(StudyResourceResource::getUrl('read', ['record' => $word->id]))->assertNotFound();
+    $this->actingAs($other)->get($pdfReader)->assertNotFound();
 });
 
 it('downloads the original only for its active owner', function (): void {

@@ -18,6 +18,8 @@ class ListStudyResources extends ListRecords
 
     protected static ?string $title = 'Library';
 
+    protected string $view = 'filament.study-library.index';
+
     protected function getHeaderActions(): array
     {
         return [

@@ -27,8 +27,27 @@
     "file": "assets/instrument-sans-600-normal-B9e8oLYv.woff",
     "src": "_instrument-sans-600-normal-B9e8oLYv.woff"
   },
+  "node_modules/pdfjs-dist/legacy/build/pdf.mjs": {
+    "file": "assets/pdf-rELvHkft.js",
+    "name": "pdf",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+    "isDynamicEntry": true
+  },
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs": {
+    "file": "assets/pdf.worker.min-B5Yc7dP4.mjs",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs"
+  },
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs?url": {
+    "file": "assets/pdf.worker.min-DlomaXAe.js",
+    "name": "pdf.worker.min",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs?url",
+    "isDynamicEntry": true,
+    "assets": [
+      "assets/pdf.worker.min-B5Yc7dP4.mjs"
+    ]
+  },
   "resources/css/app.css": {
-    "file": "assets/app-Dsed3pWs.css",
+    "file": "assets/app-DKS-5eYp.css",
     "name": "app",
     "names": [
       "app.css"
@@ -37,7 +56,7 @@
     "isEntry": true
   },
   "resources/css/filament/admin/theme.css": {
-    "file": "assets/theme-6MLSDchh.css",
+    "file": "assets/theme-iAHmS1bb.css",
     "name": "theme",
     "names": [
       "theme.css"
@@ -50,5 +69,15 @@
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true
+  },
+  "resources/js/study-pdf-preview.js": {
+    "file": "assets/study-pdf-preview-B1EjTJ6h.js",
+    "name": "study-pdf-preview",
+    "src": "resources/js/study-pdf-preview.js",
+    "isEntry": true,
+    "dynamicImports": [
+      "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+      "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"
+    ]
   }
 }
