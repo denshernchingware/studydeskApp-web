@@ -67,3 +67,31 @@ it('does not allow one student to preview or plan another account’s video', fu
     Filament::setCurrentPanel(Filament::getDefaultPanel());
     Livewire::test(YoutubeStudyQueue::class)->call('play', $video->id, null)->assertStatus(404);
 });
+
+
+it('shows the queue guide until Read is pressed and remembers it per account', function (): void {
+    $student = User::factory()->create();
+    $anotherStudent = User::factory()->create();
+    $this->actingAs($student)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+    $this->get(YoutubeStudyQueue::getUrl())->assertOk()->assertSee('How the YouTube Study Queue works')
+        ->assertSeeHtml('wire:click="markQueueGuideRead"');
+    expect($student->fresh()->youtube_study_queue_guide_read_at)->toBeNull();
+
+    $page = Livewire::test(YoutubeStudyQueue::class)
+        ->assertSee('How the YouTube Study Queue works')
+        ->call('markQueueGuideRead')->assertHasNoErrors()->assertDispatched('close-modal')
+        ->assertDontSee('How the YouTube Study Queue works');
+    $readAt = $student->fresh()->youtube_study_queue_guide_read_at;
+    expect($readAt)->not->toBeNull()
+        ->and($anotherStudent->fresh()->youtube_study_queue_guide_read_at)->toBeNull();
+
+    $this->travel(1)->minutes();
+    $page->call('markQueueGuideRead')->assertHasNoErrors();
+    expect($student->fresh()->youtube_study_queue_guide_read_at->equalTo($readAt))->toBeTrue();
+
+    $this->get(YoutubeStudyQueue::getUrl())->assertOk()->assertDontSee('How the YouTube Study Queue works');
+    $this->actingAs($anotherStudent)->get(YoutubeStudyQueue::getUrl())
+        ->assertOk()->assertSee('How the YouTube Study Queue works');
+});

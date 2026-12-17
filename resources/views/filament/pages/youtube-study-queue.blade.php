@@ -41,6 +41,32 @@
         $playerId = $playing && preg_match('/^[A-Za-z0-9_-]{11}$/D', $playing->youtube_video_id) ? $playing->youtube_video_id : null;
     @endphp
 
+    @if ($showQueueGuide)
+        <x-filament::modal
+            id="youtube-study-queue-guide"
+            heading="How the YouTube Study Queue works"
+            description="Turn saved videos into a study plan that fits your timetable."
+            width="lg"
+            :close-button="false"
+            :close-by-clicking-away="false"
+            :close-by-escaping="false"
+            :restores-focus="false"
+            x-init="$nextTick(() => $dispatch('open-modal', { id: 'youtube-study-queue-guide' }))"
+        >
+            <ol style="display:grid;gap:.8rem;list-style:decimal;padding-inline-start:1.25rem">
+                <li><strong>Save and import.</strong> Connect YouTube and choose a private playlist you created. Use YouTube’s Save button to add videos to it, then use Sync videos to pull them in. The built-in Watch Later list isn’t supported.</li>
+                <li><strong>Decide what to watch first.</strong> Tag videos with a subject so StudyDesk can prioritize them based on your exam dates, missed classes, and quiz results.</li>
+                <li><strong>Fit lessons into your day.</strong> Split a long video into shorter Calendar blocks, such as 15 minutes at a time. Resume where you left off and mark each block done. If study reminders are enabled, you can get them on Telegram.</li>
+            </ol>
+
+            <x-slot name="footer">
+                <x-filament::button wire:click="markQueueGuideRead" wire:loading.attr="disabled" wire:target="markQueueGuideRead">
+                    Read
+                </x-filament::button>
+            </x-slot>
+        </x-filament::modal>
+    @endif
+
     <div class="ytq">
         <section class="ytq-box" aria-labelledby="ytq-connect">
             <div class="ytq-row">

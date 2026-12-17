@@ -74,6 +74,18 @@ class YoutubeStudyQueue extends Page
         $this->playlistId = $this->connection()?->playlist_id ?? '';
     }
 
+    public function markQueueGuideRead(): void
+    {
+        $user = $this->owner();
+        User::query()->whereKey($user->getKey())
+            ->whereNull('youtube_study_queue_guide_read_at')
+            ->update(['youtube_study_queue_guide_read_at' => now()]);
+
+        $user->refresh();
+
+        $this->dispatch('close-modal', id: 'youtube-study-queue-guide');
+    }
+
     public function loadPlaylists(YoutubeClient $client): void
     {
         $connection = $this->connection();
@@ -219,6 +231,7 @@ class YoutubeStudyQueue extends Page
             'pendingBlocks' => $blocks->whereNull('completed_at')->values(),
             'doneBlocks' => $blocks->whereNotNull('completed_at')->reverse()->take(20)->values(),
             'playing' => $playing,
+            'showQueueGuide' => $user->youtube_study_queue_guide_read_at === null,
         ];
     }
 

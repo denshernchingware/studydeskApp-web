@@ -132,6 +132,7 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'is_super_admin' => 'boolean',
             'blocked_at' => 'datetime',
+            'youtube_study_queue_guide_read_at' => 'datetime',
             'password' => 'hashed',
             'study_start_date' => 'date',
             'timetable_mode' => TimetableMode::class,
