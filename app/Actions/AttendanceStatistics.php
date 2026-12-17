@@ -28,9 +28,9 @@ class AttendanceStatistics
         );
     }
 
-    public function forPeriod(User $user, Semester $semester, CarbonImmutable $from, CarbonImmutable $through): array
+    public function forPeriod(User $user, Semester $semester, CarbonImmutable $from, CarbonImmutable $through, ?CarbonImmutable $asOf = null): array
     {
-        return $this->summarize($user, $semester, $from, $through)['subjects'];
+        return $this->summarize($user, $semester, $from, $through, $asOf)['subjects'];
     }
 
     public function totalsForSemester(User $user, Semester $semester): array
@@ -50,14 +50,14 @@ class AttendanceStatistics
     }
 
     /** Expected sessions are timetable occurrences that have already started, in the selected period. */
-    private function summarize(User $user, Semester $semester, CarbonImmutable $from, CarbonImmutable $through): array
+    private function summarize(User $user, Semester $semester, CarbonImmutable $from, CarbonImmutable $through, ?CarbonImmutable $asOf = null): array
     {
         if ((int) $semester->user_id !== (int) $user->getKey()) {
             return ['subjects' => [], 'dates' => []];
         }
 
         $timezone = (string) config('app.timezone');
-        $now = CarbonImmutable::now($timezone);
+        $now = $asOf?->setTimezone($timezone) ?? CarbonImmutable::now($timezone);
         $start = $from->setTimezone($timezone)->startOfDay()
             ->max(CarbonImmutable::parse($semester->starts_on->toDateString(), $timezone))
             ->max(CarbonImmutable::parse($user->study_start_date->toDateString(), $timezone));

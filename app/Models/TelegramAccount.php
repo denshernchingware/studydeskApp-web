@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'disabled_at',
     'reminders_enabled',
     'weekly_summary_enabled',
+    'monthly_summary_enabled',
     'weekly_summary_day',
     'weekly_summary_time',
     'ai_conversation_id',
@@ -56,6 +57,7 @@ class TelegramAccount extends Model
             'disabled_at' => 'datetime',
             'reminders_enabled' => 'boolean',
             'weekly_summary_enabled' => 'boolean',
+            'monthly_summary_enabled' => 'boolean',
             'weekly_summary_day' => 'integer',
         ];
     }

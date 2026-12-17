@@ -17,10 +17,14 @@
                         Subject reminders are {{ $this->account->reminders_enabled ? 'enabled' : 'paused' }}.
                     </p>
                     <p class="text-gray-600 dark:text-gray-300">
-                        Weekly summary is {{ $this->account->weekly_summary_enabled ? 'enabled' : 'paused' }} for
+                        Weekly Telegram reports are {{ $this->account->weekly_summary_enabled ? 'enabled' : 'paused' }} for
                         {{ \App\Models\TimetableSlot::WEEKDAYS[$this->account->weekly_summary_day] ?? 'Sunday' }}
                         at {{ substr($this->account->weekly_summary_time, 0, 5) }} ({{ config('app.timezone') }}).
                     </p>
+                    <p class="text-gray-600 dark:text-gray-300">
+                        Monthly Telegram reports are {{ $this->account->monthly_summary_enabled ? 'enabled' : 'paused' }} for the first day of each month at the same time.
+                    </p>
+                    <p class="text-gray-600 dark:text-gray-300">Weekly and monthly reports remain available in StudyDesk even if Telegram delivery is paused.</p>
                 </div>
             @else
                 <div class="space-y-3 text-sm text-gray-600 dark:text-gray-300">

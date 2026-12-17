@@ -42,21 +42,26 @@ class SendTelegramWeeklySummary implements ShouldBeUnique, ShouldQueue
         $account = $delivery->telegramAccount;
         $user = $delivery->user;
         $semester = $delivery->semester;
+        $reportEnabled = match ($delivery->notification_type) {
+            'weekly_summary' => $account?->weekly_summary_enabled,
+            'monthly_summary' => $account?->monthly_summary_enabled,
+            default => false,
+        };
+        $legacySummary = str_starts_with($delivery->dedupe_key, 'weekly-summary:');
 
         if ($account === null
             || ! $user instanceof User
-            || ! $semester instanceof Semester
+            || ($legacySummary && ! $semester instanceof Semester)
             || $account->disabled_at !== null || ! $account->user()->whereNull('blocked_at')->exists()
-            || ! $account->weekly_summary_enabled
+            || ! $reportEnabled
             || blank($account->chat_id)
             || (int) $account->user_id !== (int) $delivery->user_id
             || (int) $user->getKey() !== (int) $delivery->user_id
-            || (int) $semester->user_id !== (int) $delivery->user_id
-            || $delivery->notification_type !== 'weekly_summary'
+            || ($semester instanceof Semester && (int) $semester->user_id !== (int) $delivery->user_id)
             || blank($delivery->message_text)) {
             $delivery->forceFill([
                 'status' => TelegramDeliveryStatus::Failed,
-                'last_error' => 'The Telegram account or weekly summary is no longer available.',
+                'last_error' => 'The Telegram account or study report is no longer available.',
             ])->save();
 
             return;

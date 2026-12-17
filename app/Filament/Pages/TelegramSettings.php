@@ -70,25 +70,28 @@ class TelegramSettings extends Page
                 ->visible(fn (): bool => $this->account() !== null)
                 ->action(fn () => $this->toggleReminders()),
             Action::make('weeklySummaryPreferences')
-                ->label('Weekly summary settings')
+                ->label('Report settings')
                 ->color('gray')
                 ->visible(fn (): bool => $this->account() !== null)
                 ->schema([
                     Toggle::make('weekly_summary_enabled')
-                        ->label('Send weekly summary')
-                        ->required(),
+                        ->label('Send weekly report to Telegram'),
+                    Toggle::make('monthly_summary_enabled')
+                        ->label('Send monthly report to Telegram')
+                        ->helperText('On the first day of each month, at the time below.'),
                     Select::make('weekly_summary_day')
-                        ->label('Day')
+                        ->label('Weekly report day')
                         ->options(TimetableSlot::WEEKDAYS)
                         ->required(),
                     TextInput::make('weekly_summary_time')
-                        ->label('Local time ('.config('app.timezone').')')
+                        ->label('Report time ('.config('app.timezone').')')
                         ->type('time')
                         ->required()
                         ->rules(['date_format:H:i']),
                 ])
                 ->fillForm(fn (): array => [
                     'weekly_summary_enabled' => (bool) $this->account()?->weekly_summary_enabled,
+                    'monthly_summary_enabled' => (bool) $this->account()?->monthly_summary_enabled,
                     'weekly_summary_day' => (string) ($this->account()?->weekly_summary_day ?? 0),
                     'weekly_summary_time' => substr((string) ($this->account()?->weekly_summary_time ?? '18:00:00'), 0, 5),
                 ])
@@ -172,7 +175,7 @@ class TelegramSettings extends Page
     }
 
     /**
-     * @param  array{weekly_summary_enabled: bool, weekly_summary_day: int|string, weekly_summary_time: string}  $data
+     * @param  array{weekly_summary_enabled: bool, monthly_summary_enabled?: bool, weekly_summary_day: int|string, weekly_summary_time: string}  $data
      */
     public function saveWeeklySummaryPreferences(array $data): void
     {
@@ -198,13 +201,14 @@ class TelegramSettings extends Page
 
         $account->update([
             'weekly_summary_enabled' => (bool) ($data['weekly_summary_enabled'] ?? false),
+            'monthly_summary_enabled' => (bool) ($data['monthly_summary_enabled'] ?? $account->monthly_summary_enabled),
             'weekly_summary_day' => $day,
             'weekly_summary_time' => $time.':00',
         ]);
         unset($this->account);
 
         Notification::make()
-            ->title('Weekly summary settings saved')
+            ->title('Report settings saved')
             ->success()
             ->send();
     }
