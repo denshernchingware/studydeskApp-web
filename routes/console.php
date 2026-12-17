@@ -13,6 +13,11 @@ Schedule::command('telegram:send-reminders')
     ->timezone(config('app.timezone'))
     ->withoutOverlapping(2);
 
+Schedule::command('telegram:send-daily-task-schedules')
+    ->everyMinute()
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping(2);
+
 Schedule::command('study:publish-reports')
     ->everyMinute()
     ->timezone(config('app.timezone'))

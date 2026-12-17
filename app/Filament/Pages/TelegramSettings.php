@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Actions\Telegram\CreateTelegramLink;
+use App\Actions\Telegram\DispatchDailyTaskSchedules;
 use App\Models\TelegramAccount;
 use App\Models\TimetableSlot;
 use App\Models\User;
@@ -64,11 +65,27 @@ class TelegramSettings extends Page
                 ->action(fn () => $this->disconnect()),
             Action::make('toggleReminders')
                 ->label(fn (): string => $this->account()?->reminders_enabled
-                    ? 'Pause subject reminders'
-                    : 'Enable subject reminders')
+                    ? 'Pause study reminders'
+                    : 'Enable study reminders')
                 ->color('gray')
                 ->visible(fn (): bool => $this->account() !== null)
                 ->action(fn () => $this->toggleReminders()),
+            Action::make('dailyTaskScheduleTime')
+                ->label('Daily task time')
+                ->color('gray')
+                ->visible(fn (): bool => $this->account() !== null)
+                ->schema([
+                    TextInput::make('daily_task_schedule_time')
+                        ->label('Send at ('.config('app.timezone').')')
+                        ->type('time')
+                        ->required()
+                        ->rules(['date_format:H:i'])
+                        ->helperText('Used for your daily task schedule. Changes apply if today’s message hasn’t been sent.'),
+                ])
+                ->fillForm(fn (): array => [
+                    'daily_task_schedule_time' => substr((string) ($this->account()?->daily_task_schedule_time ?? DispatchDailyTaskSchedules::DEFAULT_SEND_AT), 0, 5),
+                ])
+                ->action(fn (array $data) => $this->saveDailyTaskScheduleTime($data)),
             Action::make('weeklySummaryPreferences')
                 ->label('Report settings')
                 ->color('gray')
@@ -169,9 +186,26 @@ class TelegramSettings extends Page
         unset($this->account);
 
         Notification::make()
-            ->title($account->reminders_enabled ? 'Subject reminders enabled' : 'Subject reminders paused')
+            ->title($account->reminders_enabled ? 'Study reminders enabled' : 'Study reminders paused')
             ->success()
             ->send();
+    }
+
+    /** @param array{daily_task_schedule_time?: string} $data */
+    public function saveDailyTaskScheduleTime(array $data): void
+    {
+        $user = Filament::auth()->user();
+        abort_unless($user instanceof User && ! $user->isBlocked(), 403);
+
+        $time = $data['daily_task_schedule_time'] ?? null;
+        abort_unless(is_string($time) && preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time) === 1, 422);
+
+        $account = $user->telegramAccount()->first();
+        abort_unless($account instanceof TelegramAccount, 404);
+        $account->update(['daily_task_schedule_time' => $time.':00']);
+        unset($this->account);
+
+        Notification::make()->title('Daily task time saved')->success()->send();
     }
 
     /**

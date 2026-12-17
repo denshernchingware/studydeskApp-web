@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'linked_at',
     'disabled_at',
     'reminders_enabled',
+    'daily_task_schedule_time',
     'weekly_summary_enabled',
     'monthly_summary_enabled',
     'weekly_summary_day',

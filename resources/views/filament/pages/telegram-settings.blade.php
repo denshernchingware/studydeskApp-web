@@ -14,7 +14,10 @@
                         ({{ config('app.timezone') }}).
                     </p>
                     <p class="text-gray-600 dark:text-gray-300">
-                        Subject reminders are {{ $this->account->reminders_enabled ? 'enabled' : 'paused' }}.
+                        Study reminders are {{ $this->account->reminders_enabled ? 'enabled' : 'paused' }}. This controls subject and YouTube reminders and the daily task schedule.
+                    </p>
+                    <p class="text-gray-600 dark:text-gray-300">
+                        Daily task schedule: {{ substr($this->account->daily_task_schedule_time, 0, 5) }} ({{ config('app.timezone') }}).
                     </p>
                     <p class="text-gray-600 dark:text-gray-300">
                         Weekly Telegram reports are {{ $this->account->weekly_summary_enabled ? 'enabled' : 'paused' }} for
