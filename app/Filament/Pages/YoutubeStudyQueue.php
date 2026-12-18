@@ -58,6 +58,8 @@ class YoutubeStudyQueue extends Page
     #[Locked]
     public array $proposedBlocks = [];
 
+    public array $proposedStartTimes = [];
+
     #[Locked]
     public array $playlistOptions = [];
 
@@ -144,6 +146,12 @@ class YoutubeStudyQueue extends Page
             'start_second' => $block['start_second'],
             'end_second' => $block['end_second'],
         ], $planner->suggest($this->owner(), $video, $from, (int) $input['minutes'], 30));
+        $this->proposedStartTimes = array_map(
+            static fn (array $block): string => CarbonImmutable::parse($block['starts_at'])
+                ->setTimezone(config('app.timezone'))->format('Y-m-d\TH:i'),
+            $this->proposedBlocks,
+        );
+        $this->resetValidation();
 
         if ($this->proposedBlocks === []) {
             Notification::make()->title('No new slots to add')->body('This video may already be fully planned. Try a different date or block length.')->warning()->send();
@@ -154,12 +162,40 @@ class YoutubeStudyQueue extends Page
     {
         $this->planningVideo = null;
         $this->proposedBlocks = [];
+        $this->proposedStartTimes = [];
+        $this->resetValidation();
     }
 
     public function reservePlan(PlanYoutubeStudy $planner): void
     {
         abort_unless($this->planningVideo !== null && $this->proposedBlocks !== [], 422);
-        $planner->reserve($this->owner(), $this->video($this->planningVideo), $this->proposedBlocks);
+        $rules = ['proposedStartTimes' => ['required', 'array', 'size:'.count($this->proposedBlocks)]];
+        foreach (array_keys($this->proposedBlocks) as $index) {
+            $rules["proposedStartTimes.$index"] = ['required', 'date_format:Y-m-d\TH:i'];
+        }
+        $this->resetValidation();
+        $input = $this->validate($rules, [
+            'proposedStartTimes.*.required' => 'Choose a date and start time for this block.',
+            'proposedStartTimes.*.date_format' => 'Enter a valid date and start time for this block.',
+        ]);
+        $blocks = [];
+        $previousEnd = null;
+        foreach ($this->proposedBlocks as $index => $block) {
+            $start = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $input['proposedStartTimes'][$index], config('app.timezone'));
+            $end = $start->addSeconds($block['end_second'] - $block['start_second']);
+            $field = "proposedStartTimes.$index";
+            if ($start->isPast() || ! $start->isSameDay($end)) {
+                throw ValidationException::withMessages([$field => 'Choose a future time that lets the whole block finish on the same day.']);
+            }
+            if ($previousEnd !== null && $start->lt($previousEnd)) {
+                throw ValidationException::withMessages([$field => 'Start this block after the previous one finishes, so the video stays in order.']);
+            }
+            $previousEnd = $end;
+            $block['starts_at'] = $start->toIso8601String();
+            $block['ends_at'] = $end->toIso8601String();
+            $blocks[] = $block;
+        }
+        $planner->reserve($this->owner(), $this->video($this->planningVideo), $blocks);
         $this->clearPlan();
         $this->notice('Study blocks added to Calendar.');
     }

@@ -139,26 +139,31 @@
                         <label class="ytq-field"><span>Daily time (optional)</span><input type="time" wire:model="preferredTime"></label>
                     </div>
                 </div>
-                @foreach (['startDate','minutes','preferredTime','youtube','blocks','video'] as $field)
+                @foreach (['startDate','minutes','preferredTime','proposedStartTimes','youtube','blocks','video'] as $field)
                     @error($field) <p class="ytq-error" role="alert">{{ $message }}</p> @enderror
                 @endforeach
                 @if ($proposedBlocks !== [])
-                    <div class="ytq-card" wire:key="plan-{{ $planningVideo }}">
+                    <form class="ytq-card" wire:key="plan-{{ $planningVideo }}" wire:submit="reservePlan">
                         <h3>Review {{ count($proposedBlocks) }} proposed {{ count($proposedBlocks) === 1 ? 'block' : 'blocks' }}</h3>
-                        <p class="ytq-muted">Nothing is reserved until you add the plan. The scheduled time becomes your Telegram reminder if your account is linked.</p>
+                        <p class="ytq-muted">Change the date and start time for any block before adding the plan. Each block keeps its original duration. Times are shown in {{ config('app.timezone') }}. Telegram reminders, if enabled, follow the new times.</p>
                         <ol class="ytq-list">
-                            @foreach ($proposedBlocks as $slot)
-                                <li>{{ \Carbon\CarbonImmutable::parse($slot['starts_at'])->setTimezone(config('app.timezone'))->format('D, j M · H:i') }}
-                                    to {{ \Carbon\CarbonImmutable::parse($slot['ends_at'])->setTimezone(config('app.timezone'))->format('H:i') }}
-                                    <span class="ytq-muted"> · Watch {{ $clock($slot['start_second']) }}–{{ $clock($slot['end_second']) }}</span>
+                            @foreach ($proposedBlocks as $index => $slot)
+                                <li wire:key="proposed-block-{{ $planningVideo }}-{{ $index }}">
+                                    <label class="ytq-field">
+                                        <span>Block {{ $index + 1 }} date and start time</span>
+                                        <input type="datetime-local" min="{{ today()->format('Y-m-d\T00:00') }}"
+                                            wire:model="proposedStartTimes.{{ $index }}" required>
+                                    </label>
+                                    <span class="ytq-muted">Duration {{ $clock($slot['end_second'] - $slot['start_second']) }} · Watch {{ $clock($slot['start_second']) }}–{{ $clock($slot['end_second']) }}</span>
+                                    @error('proposedStartTimes.'.$index) <p class="ytq-error" role="alert">{{ $message }}</p> @enderror
                                 </li>
                             @endforeach
                         </ol>
                         <div class="ytq-actions">
-                            <x-filament::button wire:click="reservePlan" wire:loading.attr="disabled">Add to Calendar</x-filament::button>
-                            <x-filament::button color="gray" wire:click="clearPlan">Discard suggestion</x-filament::button>
+                            <x-filament::button type="submit" wire:loading.attr="disabled">Add to Calendar</x-filament::button>
+                            <x-filament::button type="button" color="gray" wire:click="clearPlan">Discard suggestion</x-filament::button>
                         </div>
-                    </div>
+                    </form>
                 @endif
                 <div class="ytq-grid">
                     @forelse ($videos as $entry)

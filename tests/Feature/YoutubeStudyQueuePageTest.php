@@ -95,3 +95,36 @@ it('shows the queue guide until Read is pressed and remembers it per account', f
     $this->actingAs($anotherStudent)->get(YoutubeStudyQueue::getUrl())
         ->assertOk()->assertSee('How the YouTube Study Queue works');
 });
+
+
+it('lets the student edit suggested dates and times before confirming without changing video ranges', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 10:00:00', config('app.timezone')));
+    $student = User::factory()->create();
+    $video = YoutubeVideo::create([
+        'user_id' => $student->id, 'youtube_video_id' => 'Example1234',
+        'title' => 'Practice video', 'duration_seconds' => 1200,
+    ]);
+
+    $this->actingAs($student)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+    $page = Livewire::test(YoutubeStudyQueue::class)
+        ->set('preferredTime', '19:00')
+        ->call('previewPlan', $video->id)
+        ->assertSee('Block 1 date and start time')
+        ->assertSet('proposedStartTimes.0', '2026-12-17T19:00')
+        ->set('proposedStartTimes.0', '2026-12-19T16:30')
+        ->set('proposedStartTimes.1', '2026-12-19T16:40')
+        ->call('reservePlan')->assertHasErrors(['proposedStartTimes.1']);
+    expect(YoutubeStudyBlock::count())->toBe(0);
+
+    $page->set('proposedStartTimes.1', '2026-12-20T11:45')
+        ->call('reservePlan')->assertHasNoErrors()->assertSet('proposedStartTimes', []);
+    $blocks = YoutubeStudyBlock::query()->orderBy('starts_at')->get();
+    expect($blocks)->toHaveCount(2)
+        ->and($blocks[0]->starts_at->format('Y-m-d H:i'))->toBe('2026-12-19 16:30')
+        ->and($blocks[0]->ends_at->format('H:i'))->toBe('16:45')
+        ->and($blocks[1]->starts_at->format('Y-m-d H:i'))->toBe('2026-12-20 11:45')
+        ->and($blocks[1]->ends_at->format('H:i'))->toBe('11:50')
+        ->and($blocks[1]->start_second)->toBe(900)
+        ->and($blocks[1]->end_second)->toBe(1200);
+});
