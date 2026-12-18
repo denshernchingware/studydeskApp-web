@@ -46,6 +46,7 @@
                                 </div>
                                 <div class="sd-tasks__actions">
                                     <x-filament::button type="button" size="sm" color="gray" wire:click="startEditing({{ $task->id }})">Edit</x-filament::button>
+                                    <x-filament::button type="button" size="sm" color="danger" wire:click="mountAction('deleteTask', { taskId: {{ $task->id }} })" wire:loading.attr="disabled">Delete</x-filament::button>
                                     <x-filament::button type="button" size="sm" wire:click="completeTask({{ $task->id }})" wire:loading.attr="disabled">Mark done</x-filament::button>
                                 </div>
                             </article>
@@ -76,6 +77,7 @@
                                 <p class="sd-tasks__hint">Due {{ $task->due_at->format('D, j M Y · H:i') }} · Done {{ $task->completed_at->format('j M Y · H:i') }}</p>
                                 <div class="sd-tasks__actions">
                                     <x-filament::button type="button" size="sm" color="gray" wire:click="reopenTask({{ $task->id }})" wire:loading.attr="disabled">Move back to To do</x-filament::button>
+                                    <x-filament::button type="button" size="sm" color="danger" wire:click="mountAction('deleteTask', { taskId: {{ $task->id }} })" wire:loading.attr="disabled">Delete</x-filament::button>
                                 </div>
                             </article>
                         @endforeach

@@ -66,6 +66,57 @@ it('orders tasks by quadrant then due date and refuses to move another students 
     expect($other->fresh()->completed_at)->toBeNull();
 });
 
+it('confirms deletion from either lane without touching other tasks', function (): void {
+    $user = User::factory()->create();
+    $open = StudyTask::factory()->for($user)->create(['title' => 'Open task to remove']);
+    $done = StudyTask::factory()->for($user)->create(['title' => 'Done task to remove', 'completed_at' => now()]);
+    $remaining = StudyTask::factory()->for($user)->create();
+    $other = StudyTask::factory()->create();
+    $this->actingAs($user)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+    $page = Livewire::test(TaskManager::class)
+        ->assertSeeHtml("mountAction('deleteTask', { taskId: {$open->id} })")
+        ->assertSeeHtml("mountAction('deleteTask', { taskId: {$done->id} })")
+        ->mountAction('deleteTask', ['taskId' => $open->id])
+        ->assertActionMounted('deleteTask')
+        ->unmountAction();
+    $this->assertModelExists($open);
+
+    $page->mountAction('deleteTask', ['taskId' => $open->id])->callMountedAction()
+        ->assertDontSee($open->title)
+        ->mountAction('deleteTask', ['taskId' => $done->id])->callMountedAction()
+        ->assertDontSee($done->title)
+        ->mountAction('deleteTask', ['taskId' => $other->id])->callMountedAction()->assertStatus(404);
+
+    $this->assertModelMissing($open);
+    $this->assertModelMissing($done);
+    $this->assertModelExists($remaining);
+    $this->assertModelExists($other);
+});
+
+it('deletes all tasks for the signed-in owner only after confirming', function (): void {
+    $user = User::factory()->create();
+    $open = StudyTask::factory()->for($user)->create();
+    $done = StudyTask::factory()->for($user)->create(['completed_at' => now()]);
+    $other = StudyTask::factory()->create();
+    $this->actingAs($user)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+    $page = Livewire::test(TaskManager::class)->assertActionVisible('deleteAllTasks')
+        ->mountAction('deleteAllTasks')->assertActionMounted('deleteAllTasks')
+        ->unmountAction();
+    expect($user->studyTasks()->count())->toBe(2);
+
+    $page->mountAction('deleteAllTasks')->callMountedAction()
+        ->assertActionHidden('deleteAllTasks')
+        ->assertSee('No open tasks.')->assertSee('Completed tasks will appear here.');
+
+    $this->assertModelMissing($open);
+    $this->assertModelMissing($done);
+    $this->assertModelExists($other);
+});
+
 it('feeds screened open priorities to both advisors without including completed or other students tasks', function (): void {
     config(['ai.providers.groq.key' => 'test-prompt-guard-key', 'app.key' => 'test-context-key']);
     Http::fake(['https://api.groq.com/openai/v1/chat/completions' => Http::sequence()->push(['choices' => [['message' => ['content' => '0.01']]]])->push(['choices' => [['message' => ['content' => '0.99']]]])]);

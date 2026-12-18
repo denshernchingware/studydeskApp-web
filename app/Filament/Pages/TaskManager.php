@@ -49,7 +49,7 @@ class TaskManager extends Page
 
     protected function getHeaderActions(): array
     {
-        return [$this->addTaskAction()];
+        return [$this->addTaskAction(), $this->deleteAllTasksAction()];
     }
 
     public function addTaskAction(): Action
@@ -90,6 +90,42 @@ class TaskManager extends Page
                 $this->task($this->editingTaskId ?? 0)->update($this->taskData($data));
                 $this->editingTaskId = null;
                 Notification::make()->title('Task updated')->success()->send();
+            });
+    }
+
+    public function deleteTaskAction(): Action
+    {
+        return Action::make('deleteTask')
+            ->label('Delete task')
+            ->color('danger')
+            ->icon(Heroicon::OutlinedTrash)
+            ->requiresConfirmation()
+            ->modalHeading('Delete this task?')
+            ->modalDescription('This task will be permanently removed from Task Manager.')
+            ->modalSubmitActionLabel('Delete task')
+            ->action(function (array $arguments): void {
+                $taskId = $arguments['taskId'] ?? null;
+                abort_unless(is_int($taskId) && $taskId > 0, 404);
+
+                $this->task($taskId)->delete();
+                Notification::make()->title('Task deleted')->success()->send();
+            });
+    }
+
+    public function deleteAllTasksAction(): Action
+    {
+        return Action::make('deleteAllTasks')
+            ->label('Delete all')
+            ->color('danger')
+            ->icon(Heroicon::OutlinedTrash)
+            ->visible(fn (): bool => $this->owner()->studyTasks()->exists())
+            ->requiresConfirmation()
+            ->modalHeading('Delete all your tasks?')
+            ->modalDescription('This permanently deletes your tasks from both To do and Done. This cannot be undone.')
+            ->modalSubmitActionLabel('Delete all tasks')
+            ->action(function (): void {
+                $this->owner()->studyTasks()->delete();
+                Notification::make()->title('All tasks deleted')->success()->send();
             });
     }
 
