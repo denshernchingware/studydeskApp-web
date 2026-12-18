@@ -69,15 +69,15 @@ it('sends one text-only schedule per eligible account at 08:00 IST, including em
         && ! array_key_exists('parse_mode', $request->data())
         && str_contains($request['text'], 'Schedule for today')
         && str_contains($request['text'], 'Fri 18 Dec 2026')
-        && str_contains($request['text'], 'Due today (1)')
+        && str_contains($request['text'], 'Tasks to do today:')
         && str_contains($request['text'], '13:30: Review probability')
-        && str_contains($request['text'], 'Overdue (1)')
+        && str_contains($request['text'], 'Overdue tasks:')
         && str_contains($request['text'], 'Finish regression exercises')
         && ! str_contains($request['text'], 'Completed practice quiz')
         && ! str_contains($request['text'], 'Another owner private task')
         && ! str_contains($request['text'], 'Future reading'));
     Http::assertSent(fn ($request) => $request['chat_id'] === '172'
-        && str_contains($request['text'], 'No unfinished tasks due today or overdue.'));
+        && str_contains($request['text'], "Tasks to do today:\nNone."));
     expect(TelegramDelivery::query()->where('notification_type', 'daily_task_schedule')->where('status', TelegramDeliveryStatus::Sent->value)->count())->toBe(2);
 
     if (getenv('STUDY_TASK_SCHEDULE_PREVIEW') === '1') {
