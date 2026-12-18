@@ -14,16 +14,17 @@
         @container (min-width:625px) { .ytq-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
         @container (min-width:895px) { .ytq-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
         .ytq-card { background:var(--card); border:1px solid var(--line); border-radius:.8rem; padding:.8rem; display:grid; align-content:start; gap:.65rem; }
-        .ytq-video { border-radius:.7rem; padding:.6rem; gap:.42rem; }
+        .ytq-video { border-radius:.7rem; padding:.6rem; gap:.42rem; grid-template-columns:minmax(0,1fr); }
         .ytq-video h3 { font-size:.9rem; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
         .ytq-video .ytq-muted,.ytq-video .ytq-field { font-size:.76rem; }
-        .ytq-video .ytq-field { min-width:0; }
+        .ytq-video .ytq-field { min-width:0; grid-template-columns:minmax(0,1fr); }
+        .ytq-video .ytq-field select { box-sizing:border-box; width:100%; min-width:0; text-overflow:ellipsis; }
         .ytq-video .ytq-actions { gap:.35rem; }
         .ytq-thumb,.ytq-embed { display:block; width:100%; border-radius:.5rem; aspect-ratio:16/9; background:#201a2a; }
         .ytq-thumb { max-height:7rem; object-fit:cover; }
         .ytq-embed { width:min(100%,32rem); }
-        @container (max-width:410px) { .ytq-grid { gap:.45rem; } .ytq-video { padding:.45rem; } .ytq-thumb { max-height:5.5rem; } }
-        @container (max-width:280px) { .ytq-grid { grid-template-columns:minmax(0,1fr); } }
+        @container (max-width:410px) { .ytq-grid { gap:.55rem; } .ytq-video .ytq-actions>* { width:100%; min-width:0; min-height:2.75rem; } .ytq-video .ytq-field select { min-height:2.75rem; } }
+        @container (max-width:350px) { .ytq-grid { grid-template-columns:minmax(0,1fr); } .ytq-thumb { max-height:none; } }
         .ytq-empty { grid-column:1/-1; }
         .ytq-fields { display:flex; flex-wrap:wrap; gap:.8rem; align-items:end; }
         .ytq-field { display:grid; gap:.3rem; flex:0 1 auto; max-width:100%; font-size:.875rem; }
