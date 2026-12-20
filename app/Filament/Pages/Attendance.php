@@ -38,6 +38,12 @@ class Attendance extends Page
 
     protected string $view = 'filament.pages.attendance';
 
+    protected function getHeaderActions(): array
+    {
+        return [Action::make('replan')->label('Replan')->icon(Heroicon::OutlinedCalendarDays)
+            ->url(StudyReplan::getUrl(['semester' => $this->selectedSemesterId]))];
+    }
+
     #[Url(as: 'semester')]
     public ?int $selectedSemesterId = null;
 

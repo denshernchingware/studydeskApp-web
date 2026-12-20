@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['title', 'due_at', 'priority', 'completed_at'])]
+#[Fillable(['title', 'due_at', 'priority', 'completed_at', 'catch_up_attendance_id', 'catch_up_minutes'])]
 class StudyTask extends Model
 {
     /** @use HasFactory<StudyTaskFactory> */
@@ -19,6 +19,11 @@ class StudyTask extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function catchUpAttendance(): BelongsTo
+    {
+        return $this->belongsTo(AttendanceRecord::class, 'catch_up_attendance_id');
     }
 
     public function scopeByPriority(Builder $query): Builder
@@ -37,6 +42,7 @@ class StudyTask extends Model
             'due_at' => 'immutable_datetime',
             'priority' => StudyTaskPriority::class,
             'completed_at' => 'immutable_datetime',
+            'catch_up_minutes' => 'integer',
         ];
     }
 }

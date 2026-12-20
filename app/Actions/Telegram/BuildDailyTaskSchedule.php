@@ -113,6 +113,11 @@ class BuildDailyTaskSchedule
 
     private function task(StudyTask $task, CarbonImmutable $today, bool $overdue): string
     {
+        if ($task->catch_up_minutes !== null) {
+            return sprintf('%s–%s: %s', $this->timeLabel($task->due_at, $today, $overdue),
+                $task->due_at->addMinutes($task->catch_up_minutes)->format('H:i'), $this->clean($task->title, 'Catch-up block'));
+        }
+
         return sprintf('%s: %s (%s)', $this->timeLabel($task->due_at, $today, $overdue),
             $this->clean($task->title, 'Untitled task'), $task->priority->label());
     }

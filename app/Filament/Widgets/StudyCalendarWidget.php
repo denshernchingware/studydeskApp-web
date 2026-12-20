@@ -90,13 +90,14 @@ class StudyCalendarWidget extends CalendarWidget
             foreach ($items as $item) {
                 $exam = $item['type'] === 'exam';
                 $video = $item['type'] === 'youtube';
+                $catchUp = $item['type'] === 'catch-up';
                 $events[] = CalendarEvent::make()
                     ->title(($exam ? 'Exam: ' : ($video ? 'Video: ' : '')).$item['name'])
                     ->start($exam ? $date : CarbonImmutable::parse($day.' '.$item['start'], $timezone))
                     ->end($exam ? $date->addDay() : CarbonImmutable::parse($day.' '.$item['end'], $timezone))
                     ->timezone($timezone)
                     ->allDay($exam)
-                    ->backgroundColor($exam ? '#975026' : ($video ? '#16656b' : '#6947b7'))
+                    ->backgroundColor($exam ? '#975026' : ($video ? '#16656b' : ($catchUp ? '#44652d' : '#6947b7')))
                     ->textColor('#ffffff')
                     ->editable(false)
                     ->url($video ? YoutubeStudyQueue::getUrl(isAbsolute: false) : StudyCalendar::getUrl(['day' => $day, 'view' => $view], isAbsolute: false), '_self');
