@@ -16,6 +16,8 @@ class DashboardWeeklyConsistency extends ChartWidget
 
     protected ?string $heading = 'Attendance consistency';
 
+    protected ?string $description = 'Bars show session counts. The line shows Present ÷ Expected for each day.';
+
     protected ?string $maxHeight = '250px';
 
     protected ?string $pollingInterval = '15s';
@@ -44,22 +46,49 @@ class DashboardWeeklyConsistency extends ChartWidget
             'labels' => $periodData['labels'],
             'datasets' => [
                 [
+                    'type' => 'bar',
                     'label' => 'Expected',
                     'data' => $periodData['expected'],
                     'backgroundColor' => 'rgba(102, 88, 211, 0.55)',
                     'borderRadius' => 4,
+                    'yAxisID' => 'y',
+                    'order' => 1,
                 ],
                 [
+                    'type' => 'bar',
                     'label' => 'Present',
                     'data' => $periodData['present'],
                     'backgroundColor' => 'rgba(34, 197, 94, 0.75)',
                     'borderRadius' => 4,
+                    'yAxisID' => 'y',
+                    'order' => 1,
                 ],
                 [
+                    'type' => 'bar',
                     'label' => 'Absent',
                     'data' => $periodData['absent'],
                     'backgroundColor' => 'rgba(239, 68, 68, 0.75)',
                     'borderRadius' => 4,
+                    'yAxisID' => 'y',
+                    'order' => 1,
+                ],
+                [
+                    'type' => 'line',
+                    'label' => 'Attendance %',
+                    'data' => array_map(
+                        static fn (int $present, int $expected): ?float => $expected > 0 ? round($present * 100 / $expected, 1) : null,
+                        $periodData['present'],
+                        $periodData['expected'],
+                    ),
+                    'yAxisID' => 'attendanceRate',
+                    'order' => 0,
+                    'borderColor' => '#2563eb',
+                    'backgroundColor' => '#2563eb',
+                    'pointRadius' => 3,
+                    'borderWidth' => 2,
+                    'tension' => 0,
+                    'fill' => false,
+                    'spanGaps' => true,
                 ],
             ],
         ];
@@ -87,9 +116,16 @@ class DashboardWeeklyConsistency extends ChartWidget
             'scales' => [
                 'y' => [
                     'beginAtZero' => true,
-                    'ticks' => [
-                        'precision' => 0,
-                    ],
+                    'ticks' => ['precision' => 0],
+                ],
+                'attendanceRate' => [
+                    'type' => 'linear',
+                    'position' => 'right',
+                    'min' => 0,
+                    'max' => 100,
+                    'title' => ['display' => true, 'text' => 'Attendance (%)'],
+                    'ticks' => ['stepSize' => 25],
+                    'grid' => ['drawOnChartArea' => false],
                 ],
             ],
         ];

@@ -8,6 +8,7 @@ use App\Ai\Tools\RecommendSubjectPriorities;
 use App\Enums\AttendanceStatus;
 use App\Filament\Pages\Attendance;
 use App\Filament\Resources\Subjects\Pages\CreateSubject;
+use App\Filament\Widgets\DashboardWeeklyConsistency;
 use App\Models\AttendanceRecord;
 use App\Models\Semester;
 use App\Models\Subject;
@@ -140,4 +141,55 @@ it('keeps the Telegram attendance save path nullable without wiping a reason alr
 
     $attendance->set(...[...$args, 'Family commitment']);
     expect($attendance->set(...$args)->absence_reason)->toBe('Family commitment');
+});
+
+it('overlays the daily attendance rate on the existing dashboard bars for both ranges', function (): void {
+    $monday = ($this->attendanceSlots)();
+    $secondMonday = ($this->attendanceSlots)([
+        'start_time' => '10:00', 'end_time' => '11:00',
+        'effective_from' => '2026-12-21', 'effective_until' => '2026-12-21',
+    ]);
+    ($this->attendanceSlots)([
+        'start_time' => '11:00', 'end_time' => '12:00',
+        'effective_from' => '2026-12-21', 'effective_until' => '2026-12-21',
+    ]);
+    $tuesday = ($this->attendanceSlots)([
+        'weekday' => 2, 'effective_from' => '2026-12-22', 'effective_until' => '2026-12-22',
+    ]);
+    ($this->attendanceSlots)([
+        'weekday' => 3, 'start_time' => '11:00', 'end_time' => '12:00',
+        'effective_from' => '2026-12-23',
+    ]);
+
+    $records = app(SaveAttendanceRecord::class);
+    $records->set($this->attendanceOwner, $monday->id, $this->attendanceSemester->id, '2026-12-14', AttendanceStatus::Present);
+    $records->set($this->attendanceOwner, $monday->id, $this->attendanceSemester->id, '2026-12-21', AttendanceStatus::Present);
+    $records->set($this->attendanceOwner, $secondMonday->id, $this->attendanceSemester->id, '2026-12-21', AttendanceStatus::Present);
+    $records->set($this->attendanceOwner, $tuesday->id, $this->attendanceSemester->id, '2026-12-22', AttendanceStatus::Absent);
+
+    $this->actingAs($this->attendanceOwner)->withoutVite();
+    Filament::setCurrentPanel(Filament::getDefaultPanel());
+
+    $widget = Livewire::withoutLazyLoading()->test(DashboardWeeklyConsistency::class)
+        ->assertSee('Attendance consistency')
+        ->assertSee('Attendance %');
+
+    $chartData = new ReflectionMethod(DashboardWeeklyConsistency::class, 'getCachedData');
+    $weekly = $chartData->invoke($widget->instance());
+    expect($weekly['labels'])->toHaveCount(7)
+        ->and(array_column($weekly['datasets'], 'label'))->toBe(['Expected', 'Present', 'Absent', 'Attendance %'])
+        ->and(array_column($weekly['datasets'], 'type'))->toBe(['bar', 'bar', 'bar', 'line'])
+        ->and(array_column($weekly['datasets'], 'yAxisID'))->toBe(['y', 'y', 'y', 'attendanceRate'])
+        ->and($weekly['datasets'][0]['data'][4])->toBe(3)
+        ->and($weekly['datasets'][1]['data'][4])->toBe(2)
+        ->and($weekly['datasets'][2]['data'][5])->toBe(1)
+        ->and($weekly['datasets'][3]['type'])->toBe('line')
+        ->and($weekly['datasets'][3]['data'])->toBe([null, null, null, null, 66.7, 0.0, null]);
+
+    $widget->set('filter', 'monthly')->assertDispatched('updateChartData');
+    $monthly = $chartData->invoke($widget->instance());
+    expect($monthly['labels'])->toHaveCount(23)
+        ->and($monthly['datasets'][3]['data'][13])->toBe(100.0)
+        ->and($monthly['datasets'][3]['data'][20])->toBe(66.7)
+        ->and($monthly['datasets'][3]['data'][22])->toBeNull();
 });
