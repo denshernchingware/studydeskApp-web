@@ -158,6 +158,47 @@ class AttendanceStatistics
         return $this->consistencyForPeriod($user, $semester, true);
     }
 
+
+    /** Build both dashboard charts from the same started-session counts. */
+    public function dashboardOverview(User $user, Semester $semester, bool $monthly): array
+    {
+        $timezone = (string) config('app.timezone');
+        $end = CarbonImmutable::today($timezone)->min(CarbonImmutable::parse($semester->ends_on->toDateString(), $timezone));
+        $first = $monthly ? $end->startOfMonth() : $end->subDays(27);
+        $visibleFrom = $monthly ? $first : $end->subDays(6);
+        $counts = $this->summarize($user, $semester, $first, $end)['dates'];
+        $daily = $weeks = [];
+        $totals = ['expected' => 0, 'present' => 0, 'absent' => 0, 'unmarked' => 0];
+
+        for ($day = $first, $index = 0; $day->lte($end); $day = $day->addDay(), $index++) {
+            $date = $day->toDateString();
+            $values = $counts[$date] ?? ['expected' => 0, 'present' => 0, 'absent' => 0];
+            $values['unmarked'] = $values['expected'] - $values['present'] - $values['absent'];
+            $week = $monthly ? $day->startOfWeek(\Carbon\CarbonInterface::MONDAY)->toDateString() : intdiv($index, 7);
+            $weeks[$week] ??= ['label' => $day->format('j M'), 'present' => 0, 'expected' => 0];
+            $weeks[$week]['present'] += $values['present'];
+            $weeks[$week]['expected'] += $values['expected'];
+
+            if ($day->gte($visibleFrom)) {
+                $daily[] = $values + ['label' => $day->format('D j M'), 'short' => $monthly ? $day->format('j') : $day->format('D')];
+                foreach ($totals as $key => $value) {
+                    $totals[$key] += $values[$key];
+                }
+            }
+        }
+
+        $rate = static fn (array $row): ?float => $row['expected'] > 0
+            ? round($row['present'] * 100 / $row['expected'], 1)
+            : null;
+
+        return [
+            'dateRange' => $visibleFrom->format('j M').' – '.$end->format('j M Y'),
+            'totals' => $totals + ['rate' => $rate($totals)],
+            'daily' => $daily,
+            'trend' => array_values(array_map(static fn (array $week): array => $week + ['rate' => $rate($week)], $weeks)),
+        ];
+    }
+
     private function consistencyForPeriod(User $user, Semester $semester, bool $monthly): array
     {
         $timezone = (string) config('app.timezone');

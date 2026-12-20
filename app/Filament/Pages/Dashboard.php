@@ -5,7 +5,6 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\Semesters\SemesterResource;
 use App\Filament\Resources\Subjects\SubjectResource;
 use App\Filament\Resources\TimetableSlots\TimetableSlotResource;
-use App\Filament\Widgets\DashboardAttendanceStats;
 use App\Filament\Widgets\DashboardSubjectProgress;
 use App\Filament\Widgets\DashboardTodaySchedule;
 use App\Filament\Widgets\DashboardWeeklyConsistency;
@@ -35,9 +34,8 @@ class Dashboard extends BaseDashboard
     public function getWidgets(): array
     {
         return [
-            DashboardAttendanceStats::class,
-            DashboardTodaySchedule::class,
             DashboardWeeklyConsistency::class,
+            DashboardTodaySchedule::class,
             DashboardSubjectProgress::class,
         ];
     }

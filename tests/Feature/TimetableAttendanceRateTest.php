@@ -143,7 +143,7 @@ it('keeps the Telegram attendance save path nullable without wiping a reason alr
     expect($attendance->set(...$args)->absence_reason)->toBe('Family commitment');
 });
 
-it('overlays the daily attendance rate on the existing dashboard bars for both ranges', function (): void {
+it('updates the attendance overview and both charts from one range filter', function (): void {
     $monday = ($this->attendanceSlots)();
     $secondMonday = ($this->attendanceSlots)([
         'start_time' => '10:00', 'end_time' => '11:00',
@@ -170,26 +170,28 @@ it('overlays the daily attendance rate on the existing dashboard bars for both r
     $this->actingAs($this->attendanceOwner)->withoutVite();
     Filament::setCurrentPanel(Filament::getDefaultPanel());
 
+
     $widget = Livewire::withoutLazyLoading()->test(DashboardWeeklyConsistency::class)
-        ->assertSee('Attendance consistency')
-        ->assertSee('Attendance %');
+        ->assertSee('Daily attendance')
+        ->assertSee('Attendance trend')
+        ->assertSee('Attendance this week')
+        ->assertSee('2 of 4 expected classes')
+        ->assertSee('Mon 21 Dec: 2 present, 0 absent, 1 unmarked');
 
-    $chartData = new ReflectionMethod(DashboardWeeklyConsistency::class, 'getCachedData');
-    $weekly = $chartData->invoke($widget->instance());
-    expect($weekly['labels'])->toHaveCount(7)
-        ->and(array_column($weekly['datasets'], 'label'))->toBe(['Expected', 'Present', 'Absent', 'Attendance %'])
-        ->and(array_column($weekly['datasets'], 'type'))->toBe(['bar', 'bar', 'bar', 'line'])
-        ->and(array_column($weekly['datasets'], 'yAxisID'))->toBe(['y', 'y', 'y', 'attendanceRate'])
-        ->and($weekly['datasets'][0]['data'][4])->toBe(3)
-        ->and($weekly['datasets'][1]['data'][4])->toBe(2)
-        ->and($weekly['datasets'][2]['data'][5])->toBe(1)
-        ->and($weekly['datasets'][3]['type'])->toBe('line')
-        ->and($weekly['datasets'][3]['data'])->toBe([null, null, null, null, 66.7, 0.0, null]);
+    $overview = new ReflectionMethod(DashboardWeeklyConsistency::class, 'getViewData');
+    $weekly = $overview->invoke($widget->instance())['overview'];
+    expect($weekly['daily'])->toHaveCount(7)
+        ->and($weekly['totals'])->toBe(['expected' => 4, 'present' => 2, 'absent' => 1, 'unmarked' => 1, 'rate' => 50.0])
+        ->and(array_column($weekly['trend'], 'rate'))->toBe([null, null, 100.0, 50.0])
+        ->and($weekly['daily'][6]['expected'])->toBe(0);
 
-    $widget->set('filter', 'monthly')->assertDispatched('updateChartData');
-    $monthly = $chartData->invoke($widget->instance());
-    expect($monthly['labels'])->toHaveCount(23)
-        ->and($monthly['datasets'][3]['data'][13])->toBe(100.0)
-        ->and($monthly['datasets'][3]['data'][20])->toBe(66.7)
-        ->and($monthly['datasets'][3]['data'][22])->toBeNull();
+    $widget->set('filter', 'monthly')
+        ->assertSee('Attendance this month')
+        ->assertSee('3 of 5 expected classes')
+        ->assertSee('Weekly rates within the selected month.');
+
+    $monthly = $overview->invoke($widget->instance())['overview'];
+    expect($monthly['daily'])->toHaveCount(23)
+        ->and($monthly['totals']['rate'])->toBe(60.0)
+        ->and(array_column($monthly['trend'], 'rate'))->toBe([null, null, 100.0, 50.0]);
 });
