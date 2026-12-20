@@ -45,7 +45,11 @@
                                     @endif
                                 </div>
                                 <div class="sd-tasks__actions">
-                                    <x-filament::button type="button" size="sm" color="gray" wire:click="startEditing({{ $task->id }})">Edit</x-filament::button>
+                                    @if ($task->catch_up_attendance_id === null)
+                                        <x-filament::button type="button" size="sm" color="gray" wire:click="startEditing({{ $task->id }})">Edit</x-filament::button>
+                                    @else
+                                        <x-filament::button :href="\App\Filament\Pages\StudyReplan::getUrl()" tag="a" size="sm" color="gray">Replan</x-filament::button>
+                                    @endif
                                     <x-filament::button type="button" size="sm" color="danger" wire:click="mountAction('deleteTask', { taskId: {{ $task->id }} })" wire:loading.attr="disabled">Delete</x-filament::button>
                                     <x-filament::button type="button" size="sm" wire:click="completeTask({{ $task->id }})" wire:loading.attr="disabled">Mark done</x-filament::button>
                                 </div>

@@ -9,6 +9,7 @@
             <x-filament::badge color="primary">Class</x-filament::badge>
             <x-filament::badge color="warning">Exam</x-filament::badge>
             <x-filament::badge color="success">Video study</x-filament::badge>
+            <x-filament::badge color="info">Catch-up</x-filament::badge>
             <p class="text-sm text-gray-600 dark:text-gray-300">Select a date or event to see that day’s agenda.</p>
         </div>
 
@@ -18,8 +19,8 @@
             <div class="grid gap-3" wire:key="agenda-{{ $selectedDay }}">
                 @forelse ($agenda as $event)
                     <article class="flex items-start gap-3 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                        <x-filament::badge :color="match ($event['type']) { 'exam' => 'warning', 'youtube' => 'success', default => 'primary' }">
-                            {{ match ($event['type']) { 'exam' => 'Exam', 'youtube' => 'Video study', default => 'Class' } }}
+                        <x-filament::badge :color="match ($event['type']) { 'exam' => 'warning', 'youtube' => 'success', 'catch-up' => 'info', default => 'primary' }">
+                            {{ match ($event['type']) { 'exam' => 'Exam', 'youtube' => 'Video study', 'catch-up' => 'Catch-up', default => 'Class' } }}
                         </x-filament::badge>
                         <div class="min-w-0">
                             <p class="font-semibold">{{ $event['name'] }}</p>
@@ -34,7 +35,7 @@
                         </div>
                     </article>
                 @empty
-                    <p class="text-sm text-gray-600 dark:text-gray-300">No classes, exams, or video blocks planned for this day.</p>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">No classes, exams, or study blocks planned for this day.</p>
                 @endforelse
                 <div class="flex flex-wrap items-center gap-2">
                     <x-filament::button :href="$timetableUrl" tag="a" size="sm" color="gray">Edit timetable</x-filament::button>

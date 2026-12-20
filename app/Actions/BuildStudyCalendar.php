@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\StudyTask;
 use App\Models\TimetableSlot;
 use App\Models\User;
 use App\Models\YoutubeStudyBlock;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 class BuildStudyCalendar
 {
     /** @return array<string, list<array{type: string, name: string, note: string|null, start: string|null, end: string|null}>> */
-    public function forRange(User $user, CarbonImmutable $start, CarbonImmutable $end): array
+    public function forRange(User $user, CarbonImmutable $start, CarbonImmutable $end, ?int $excludeOpenCatchUpSemester = null): array
     {
         $user->loadMissing('timetableModeChanges');
         $startDate = $start->toDateString();
@@ -43,6 +44,19 @@ class BuildStudyCalendar
             ->with('video')->orderBy('starts_at')->get()
             ->groupBy(fn (YoutubeStudyBlock $block): string => $block->starts_at->toDateString());
 
+        $catchUps = $user->studyTasks()->whereNotNull('catch_up_attendance_id')
+            ->whereBetween('due_at', [$start->startOfDay(), $end->endOfDay()])
+            ->whereHas('catchUpAttendance', fn (Builder $record) => $record->where('user_id', $user->id)
+                ->whereHas('timetableSlot.subject', fn (Builder $subject) => $subject->where('user_id', $user->id)))
+            ->when($excludeOpenCatchUpSemester !== null, fn ($tasks) => $tasks->where(
+                fn ($query) => $query->whereNotNull('completed_at')->orWhereDoesntHave(
+                    'catchUpAttendance.timetableSlot.subject',
+                    fn (Builder $subject) => $subject->where('semester_id', $excludeOpenCatchUpSemester),
+                ),
+            ))
+            ->orderBy('due_at')->get()
+            ->groupBy(fn (StudyTask $task): string => $task->due_at->toDateString());
+
         $days = [];
         for ($date = $start; $date->lte($end); $date = $date->addDay()) {
             $key = $date->toDateString();
@@ -71,6 +85,15 @@ class BuildStudyCalendar
                     'note' => $block->completed_at ? 'Done' : 'Reserved video study block',
                     'start' => $block->starts_at->format('H:i:s'),
                     'end' => $block->ends_at->format('H:i:s'),
+                ];
+            }
+
+            foreach ($catchUps->get($key, []) as $task) {
+                $events[] = [
+                    'type' => 'catch-up', 'name' => $task->title,
+                    'note' => $task->completed_at ? 'Done' : 'Mark done in Task Manager',
+                    'start' => $task->due_at->format('H:i'),
+                    'end' => $task->due_at->addMinutes($task->catch_up_minutes)->format('H:i'),
                 ];
             }
 

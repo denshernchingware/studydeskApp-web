@@ -68,7 +68,9 @@ class TaskManager extends Page
 
     public function startEditing(int $taskId): void
     {
-        $this->editingTaskId = (int) $this->task($taskId)->getKey();
+        $task = $this->task($taskId);
+        abort_if($task->catch_up_attendance_id !== null, 422, 'Use Replan to change catch-up times.');
+        $this->editingTaskId = (int) $task->getKey();
         $this->mountAction('editTask');
     }
 
@@ -87,7 +89,9 @@ class TaskManager extends Page
                 ];
             })
             ->action(function (array $data): void {
-                $this->task($this->editingTaskId ?? 0)->update($this->taskData($data));
+                $task = $this->task($this->editingTaskId ?? 0);
+                abort_if($task->catch_up_attendance_id !== null, 422, 'Use Replan to change catch-up times.');
+                $task->update($this->taskData($data));
                 $this->editingTaskId = null;
                 Notification::make()->title('Task updated')->success()->send();
             });
