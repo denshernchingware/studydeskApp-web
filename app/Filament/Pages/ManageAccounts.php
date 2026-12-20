@@ -22,9 +22,9 @@ class ManageAccounts extends Page implements HasTable
 
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Super Admin';
+    protected static string|\UnitEnum|null $navigationGroup = 'Accounts';
 
-    protected static ?string $navigationLabel = 'Accounts';
+    protected static ?string $navigationLabel = 'Users';
 
     protected static ?string $title = 'Super Admin dashboard';
 
@@ -37,6 +37,13 @@ class ManageAccounts extends Page implements HasTable
         $user = Filament::auth()->user();
 
         return $user instanceof User && $user->canManageAccounts();
+    }
+
+    public function totalUsers(): int
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return User::query()->count();
     }
 
     public function table(Table $table): Table

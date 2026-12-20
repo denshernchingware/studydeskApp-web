@@ -2,6 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\RegisterStudent;
+use App\Filament\Auth\RequestAccountPasswordReset;
+use App\Filament\Auth\ResetAccountPassword;
 use App\Filament\Pages\Dashboard;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
@@ -30,6 +33,8 @@ class AdminPanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->brandName(config('app.name'))
             ->login()
+            ->registration(RegisterStudent::class)
+            ->passwordReset(RequestAccountPasswordReset::class, ResetAccountPassword::class)
             ->colors([
                 'primary' => '#6658d3',
             ])
@@ -40,6 +45,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Study tools')->collapsible(),
                 NavigationGroup::make('Integrations')->collapsible(),
                 NavigationGroup::make('Profile')->collapsible(),
+                NavigationGroup::make('Accounts')->collapsible(),
                 NavigationGroup::make('Super Admin')->collapsible(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
