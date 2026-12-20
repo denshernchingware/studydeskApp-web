@@ -10,13 +10,13 @@ it('shows dashboard first and places each sidebar item in its ordered collapsibl
     $user = User::factory()->create(['email' => 'sidebar-test@example.test']);
     config(['studydesk.admin_emails' => [$user->email]]);
     $response = $this->actingAs($user)->withoutVite()->get('/admin');
-    $response->assertOk()->assertSeeInOrder(['Planning', 'Attendance tracking', 'Study tools', 'Integrations', 'Profile']);
+    $response->assertOk()->assertSeeInOrder(['Planning', 'Attendance tracking', 'Study tools', 'Integrations', 'Profile', 'Support']);
 
     $groups = array_values(Filament::getCurrentPanel()->getNavigation());
     expect(array_map(fn ($group) => (string) $group->getLabel(), $groups))
-        ->toBe(['', 'Planning', 'Attendance tracking', 'Study tools', 'Integrations', 'Profile']);
+        ->toBe(['', 'Planning', 'Attendance tracking', 'Study tools', 'Integrations', 'Profile', 'Support']);
     expect(array_map(fn ($group) => collect($group->getItems())->map(fn ($item) => $item->getLabel())->values()->all(), $groups))
-        ->toBe([['Dashboard'], ['Semesters', 'Subjects', 'Timetable', 'Calendar', 'Replan', 'Task Manager', 'YouTube Study Queue', 'Reports'], ['Attendance'], ['Library', 'Quizzes', 'Study Advisor'], ['Telegram'], ['Account settings']]);
+        ->toBe([['Dashboard'], ['Semesters', 'Subjects', 'Timetable', 'Calendar', 'Replan', 'Task Manager', 'YouTube Study Queue', 'Reports'], ['Attendance'], ['Library', 'Quizzes', 'Study Advisor'], ['Telegram'], ['Account settings'], ['Help & FAQs']]);
     foreach (array_slice($groups, 1) as $group) {
         expect($group->isCollapsible())->toBeTrue();
     }
