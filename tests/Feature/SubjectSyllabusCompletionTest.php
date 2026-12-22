@@ -3,17 +3,20 @@
 use App\Actions\SaveAttendanceRecord;
 use App\Actions\Telegram\DispatchDueTelegramReminders;
 use App\Enums\AttendanceStatus;
+use App\Enums\TelegramDeliveryStatus;
 use App\Filament\Pages\Attendance;
 use App\Filament\Resources\Subjects\Pages\ListSubjects;
+use App\Jobs\SendTelegramReminder;
 use App\Models\Semester;
 use App\Models\Subject;
+use App\Models\TelegramDelivery;
 use App\Models\TimetableSlot;
 use App\Models\User;
+use App\Services\Telegram\TelegramBotClient;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -44,16 +47,26 @@ it('can complete and reopen a syllabus from Subjects without changing attendance
     $subjects->call('updateTableColumnState', 'syllabus_completed', (string) $this->subject->id, true);
     expect($this->subject->fresh()->syllabus_completed)->toBeTrue();
 
-    Livewire::test(Attendance::class)
+    $page = Livewire::test(Attendance::class)
         ->set('selectedDate', '2026-12-14')
-        ->assertSee('Syllabus complete (marking disabled)')
-        ->call('toggleAttendance', $this->slot->id, 'present');
-    expect(fn () => $attendance->set($this->user, $this->slot->id, $this->semester->id, '2026-12-14', AttendanceStatus::Present))
-        ->toThrow(ValidationException::class, 'syllabus is complete');
-    expect(fn () => $attendance->toggle($this->user, $this->slot->id, $this->semester->id, '2026-12-07', AttendanceStatus::Present))
-        ->toThrow(ValidationException::class, 'syllabus is complete');
-    expect($this->slot->attendanceRecords()->count())->toBe(1)
+        ->assertSee('Syllabus complete')
+        ->assertDontSee('Syllabus complete (marking disabled)')
+        ->call('toggleAttendance', $this->slot->id, 'present')
+        ->assertSee('Marked Present');
+    expect($this->slot->attendanceRecords()->count())->toBe(2)
         ->and($mark->fresh()->status)->toBe(AttendanceStatus::Present);
+
+    $page->call('toggleAttendance', $this->slot->id, 'absent')
+        ->assertActionMounted('markAbsent')
+        ->fillForm(['absence_reason' => 'Revision session missed'])
+        ->callMountedAction()->assertHasNoFormErrors()
+        ->assertSee('Marked Absent');
+    expect($this->slot->attendanceRecords()->whereDate('session_date', '2026-12-14')->sole()->absence_reason)
+        ->toBe('Revision session missed');
+    $page->call('toggleAttendance', $this->slot->id, 'absent', true)->assertSee('Not marked');
+    expect($this->slot->attendanceRecords()->count())->toBe(1);
+    expect($attendance->set($this->user, $this->slot->id, $this->semester->id, '2026-12-14', AttendanceStatus::Present)->status)
+        ->toBe(AttendanceStatus::Present);
 
     $subjects->call('updateTableColumnState', 'syllabus_completed', (string) $this->subject->id, false);
     expect($this->subject->fresh()->syllabus_completed)->toBeFalse();
@@ -71,7 +84,7 @@ it('does not let someone complete the syllabus of another user through the inlin
     expect($this->subject->fresh()->syllabus_completed)->toBeFalse();
 });
 
-it('skips attendance reminders while the syllabus is complete', function (): void {
+it('continues attendance reminders while the syllabus is complete', function (): void {
     Queue::fake();
     $this->user->telegramAccount()->create([
         'telegram_user_id' => '100', 'chat_id' => '100', 'linked_at' => now(), 'reminders_enabled' => true,
@@ -81,6 +94,19 @@ it('skips attendance reminders while the syllabus is complete', function (): voi
 
     expect($reminders->dispatchDueAt($time, dryRun: true))->toHaveCount(1);
     $this->subject->forceFill(['syllabus_completed' => true])->save();
-    expect($reminders->dispatchDueAt($time, dryRun: true))->toBe([]);
+    expect($reminders->dispatchDueAt($time, dryRun: true))->toHaveCount(1);
     Queue::assertNothingPushed();
+
+    $reminders->dispatchDueAt($time);
+    Queue::assertPushed(SendTelegramReminder::class);
+    $delivery = TelegramDelivery::sole();
+    $bot = Mockery::mock(TelegramBotClient::class);
+    $bot->shouldReceive('sendMessage')->once()
+        ->withArgs(fn ($chatId, $message, $keyboard) => $chatId === '100'
+            && str_contains($message, 'Economics')
+            && $keyboard['inline_keyboard'][0][0]['text'] === 'Present'
+            && $keyboard['inline_keyboard'][0][1]['text'] === 'Absent')
+        ->andReturn(['result' => ['message_id' => 123]]);
+    (new SendTelegramReminder($delivery->id))->handle($bot);
+    expect($delivery->fresh()->status)->toBe(TelegramDeliveryStatus::Sent);
 });

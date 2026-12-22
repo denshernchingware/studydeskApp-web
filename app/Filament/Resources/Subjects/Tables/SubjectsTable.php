@@ -45,7 +45,7 @@ class SubjectsTable
                     ->label('Syllabus complete')
                     ->authorize('update')
                     ->onColor('success')
-                    ->tooltip('Turn on to disable attendance marking for this subject. Turn off to re-enable marking.'),
+                    ->tooltip('Mark the syllabus as complete. Attendance tracking continues for scheduled sessions.'),
                 TextColumn::make('exam_on')
                     ->label('Exam date')
                     ->date()
